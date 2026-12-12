@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Strudel DJ</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Strudel DJ">
+<meta name="theme-color" content="#0b0f0e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#0b0f0e;--panel:#141a18;--ink:#e8efe9;--dim:#8a9a92;--acc:#3ddc84;--warn:#ff6b5c;--line:#24302b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#top{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 10px) 6px calc(env(safe-area-inset-left) + 10px);display:flex;gap:8px;align-items:center;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+#status{flex:1;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#status b{color:var(--ink);font-weight:600}
+#play.on{background:var(--acc);color:#04130b;border-color:var(--acc)}
+
+#stage{position:fixed;left:0;right:0;top:var(--topH,56px);bottom:var(--botH,150px);overflow:auto;-webkit-overflow-scrolling:touch}
+#stage .cm-editor{font-size:12.5px;min-height:100%}
+#stage .cm-scroller{font-family:ui-monospace,Menlo,monospace!important}
+
+#bot{position:fixed;left:0;right:0;bottom:0;padding:8px calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px);background:var(--bg);border-top:1px solid var(--line);z-index:5}
+#reply{font-size:14px;color:var(--dim);min-height:20px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#reply.err{color:var(--warn)}
+#reply.ok{color:var(--acc)}
+#row{display:flex;gap:8px;align-items:stretch}
+#mic{width:76px;height:76px;border-radius:38px;flex:none;font-size:30px;background:#1d2a24;border:2px solid var(--acc)}
+#mic.live{background:var(--acc);color:#04130b;animation:pulse 1.2s infinite}
+#mic.busy{border-color:#f5c542}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(61,220,132,.15)}}
+#form{flex:1;display:flex;gap:8px}
+#q{flex:1;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px;min-height:76px}
+#send{width:60px}
+
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(520px,94vw);max-height:88dvh;overflow:auto;padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 12px;font-size:20px}
+dialog label{display:block;font-size:13px;color:var(--dim);margin:12px 0 4px}
+dialog input,dialog select{width:100%;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
+dialog .chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px}
+dialog .chk input{width:22px;height:22px}
+dialog p{font-size:13px;color:var(--dim)}
+.pv[hidden]{display:none}
+#log{font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:var(--dim);max-height:40dvh;overflow:auto}
+.rowbtn{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div id="top">
+  <button id="play" aria-label="Play or stop">▶</button>
+  <div id="status"><b>Strudel DJ</b> · loading sounds…</div>
+  <button id="undo" aria-label="Undo last change">↶</button>
+  <button id="logBtn" aria-label="Change log">☰</button>
+  <button id="set" aria-label="Settings">⚙</button>
+</div>
+
+<div id="stage"><strudel-editor id="ed"></strudel-editor></div>
+
+<div id="bot">
+  <div id="reply">Tap ▶ to start the mix, then tap the mic and say what you want.</div>
+  <div id="row">
+    <button id="mic" aria-label="Talk">🎙</button>
+    <form id="form" autocomplete="off">
+      <input id="q" placeholder="e.g. heavier bass, drop the drums for 8 bars" enterkeyhint="send">
+      <button id="send" aria-label="Send">➤</button>
+    </form>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <h2>Settings</h2>
+  <label class="chk"><input id="rules" type="checkbox"> Built-in commands first (instant, offline, free)</label>
+  <label for="prov">Model for everything else</label>
+  <select id="prov">
+    <option value="gemini">Google Gemini — free tier (best free quality)</option>
+    <option value="groq">Groq — free tier (very fast)</option>
+    <option value="local">On this iPhone — free, offline (slower, simpler)</option>
+    <option value="anthropic">Claude — paid API</option>
+  </select>
+  <div id="pv-gemini" class="pv">
+    <label for="kGemini">Gemini API key — free at aistudio.google.com</label>
+    <input id="kGemini" type="password" autocomplete="off" placeholder="AIza…">
+    <label for="mGemini">Gemini model</label>
+    <input id="mGemini" placeholder="gemini-3.8-flash">
+  </div>
+  <div id="pv-groq" class="pv">
+    <label for="kGroq">Groq API key — free at console.groq.com</label>
+    <input id="kGroq" type="password" autocomplete="off" placeholder="gsk_…">
+    <label for="mGroq">Groq model</label>
+    <input id="mGroq" placeholder="openai/gpt-oss-120b">
+  </div>
+  <div id="pv-local" class="pv">
+    <label for="mLocal">On-device model (needs iOS 26; download once on Wi-Fi)</label>
+    <select id="mLocal">
+      <option value="Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC">Qwen2.5 Coder 1.5B — about 1 GB</option>
+      <option value="Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC">Qwen2.5 Coder 3B — about 2 GB, better, needs a recent iPhone</option>
+    </select>
+    <div class="rowbtn"><button id="dlLocal" type="button">Download model now</button></div>
+  </div>
+  <div id="pv-anthropic" class="pv">
+    <label for="key">Anthropic API key (paid)</label>
+    <input id="key" type="password" placeholder="sk-ant-…" autocomplete="off">
+    <label for="model">Claude model</label>
+    <select id="model">
+      <option value="claude-haiku-5-5">Claude Haiku 5.5</option>
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5</option>
+    </select>
+  </div>
+  <p>Keys stay on this phone. Free tiers have daily limits; Gemini’s free tier may use requests to improve Google’s products.</p>
+  <label for="lang">Speech language</label>
+  <select id="lang">
+    <option value="de-DE">Deutsch</option>
+    <option value="en-US">English</option>
+  </select>
+  <label for="quant">Apply changes</label>
+  <select id="quant">
+    <option value="1">on the next bar</option>
+    <option value="4">on the next 4-bar phrase</option>
+    <option value="0">immediately</option>
+  </select>
+  <label class="chk"><input id="speak" type="checkbox"> Speak short confirmations</label>
+  <label class="chk"><input id="hands" type="checkbox"> Hands-free: always listen, react to the wake word</label>
+  <label for="wake">Wake word</label>
+  <input id="wake" placeholder="DJ">
+  <label for="preset">Starting track</label>
+  <select id="preset"></select>
+  <p>Speech, sounds and the model need internet. Sounds you have played once are cached for the next start. Keep the app in front with the screen on: iOS pauses web audio when the screen locks.</p>
+  <div class="rowbtn">
+    <button id="loadPreset" type="button">Load starting track</button>
+    <button id="close" type="button">Done</button>
+  </div>
+</dialog>
+
+<dialog id="logDlg">
+  <h2>Change log</h2>
+  <div id="log"></div>
+  <div class="rowbtn"><button type="button" id="logClose">Close</button></div>
+</dialog>
+
+<script src="https://unpkg.com/@strudel/repl@1.4.0"></script>
+<script>
+{
+// ---------- presets ----------
+const PRESETS = {
+'Dub steppas (F minor)': `// Strudel DJ — dub steppas in F minor
+setcpm(128/4)
+
+kick: stack(
+    s("bd*4").bank("RolandTR808").gain("[1.25 1.3 1.25 1.35]").lpf(900).shape(.35),
+    s("bd*4").bank("RolandTR909").gain(.7).hpf(120).decay(.12)
+  ).orbit(2)
+
+hats: s("[~ hh]*4, hh*16").bank("RolandTR909").gain("[.3 .08 .14 .08]*4").hpf(7500).swingBy(1/8, 4)
+
+ohat: s("[~ oh]*4").bank("RolandTR909").gain(.2).hpf(6000).decay(.18)
+
+clap: s("~ cp ~ cp").bank("RolandTR909").gain(.35).room(.45).delay(.35).delaytime(3/16).delayfeedback(.55)
+
+drop: s("~ ~ rim ~").slow(2).bank("RolandTR909").gain(.5).delay(.6).delaytime(3/8).delayfeedback(.72).room(.6)
+
+sub: n("<[0 ~ ~ 0 ~ ~ 3 ~] [~ ~ 4 ~ 3 ~ 2 ~] [-2 ~ ~ -2 ~ 0 ~ 2] [-3 ~ ~ ~ -1 ~ 0 ~]>").slow(2)
+  .scale("F1:minor").s("sine, triangle").lpf(220).shape(.35)
+  .decay(.6).sustain(.6).legato(1).gain(.9).duckorbit(2).duckdepth(.4)
+
+skank: chord("<Fm9 Fm9 Db^7 Eb6>").voicing().anchor("F4").struct("[~ x]*2")
+  .s("gm_electric_guitar_muted").gain(.5).hpf(500).decay(.1).sustain(0)
+  .delay(.25).delaytime(3/16).delayfeedback(.35)
+
+bubble: chord("<Fm9 Fm9 Db^7 Eb6>").voicing().anchor("F3").struct("[~ x x ~]*2").slow(2)
+  .s("gm_drawbar_organ").gain(.2).decay(.12).sustain(0).lpf(1800).duckorbit(2).duckdepth(.25)
+
+dub: chord("<Fm9 Fm9 Db^7 Eb6>").voicing().anchor("F4").struct("[~ x] ~ ~ ~").slow(2)
+  .s("gm_epiano1").gain(.26).delay(.7).delaytime(3/8).delayfeedback(.8).room(.9)
+
+harp: n("<[0 4 7 9 11 9 7 4] [2 4 7 11 14 11 7 4]>/2").scale("F4:minor")
+  .s("folkharp").gain(.26).room(.9).size(.98).delay(.4).delaytime(3/16).delayfeedback(.5).degradeBy(.3)
+
+pad: chord("<Fm9 Db^7>/2").voicing().s("gm_pad_halo").attack(3).release(6).gain(.17).lpf(1800).room(.95)
+`,
+'Ambient dub (C minor)': `// Strudel DJ — ambient dub in C minor
+setcpm(118/4)
+
+kick: s("bd*4").bank("RolandTR909").gain(.8).lpf(1800).orbit(2)
+
+hats: s("[~ hh]*4, ~ ~ rim ~").bank("RolandTR909").gain(.3).hpf(6000).delay(.4).delaytime(3/16).delayfeedback(.55).room(.3)
+
+dub: chord("<Cm9 Cm9 Ab^7 Bb11>").voicing().struct("~ [~ x] ~ [~ ~ x ~]")
+  .s("sawtooth").lpf(sine.range(350,1800).slow(32)).lpq(6).decay(.18).sustain(0)
+  .gain(.45).delay(.65).delaytime(3/8).delayfeedback(.7).room(.7).size(.9)
+
+sub: n("<[0 ~ ~ 0 ~ 2 ~ 3] [4 ~ ~ 3 ~ 2 ~ 0] [-3 ~ ~ -3 ~ -1 ~ 0] [-2 ~ ~ 0 ~ 2 ~ -2]>")
+  .scale("C2:minor").s("triangle, sine").lpf(320).shape(.25).decay(.35).sustain(.5).legato(.9).gain(.75)
+
+piano: n("<[0 2 4 6] [2 4 6 9] [-2 0 2 4] [-1 1 4 6]>").scale("C4:minor").s("piano").slow(2)
+  .gain(.42).room(.88).size(.96).delay(.35).delaytime(1/3).delayfeedback(.48)
+
+strings: chord("<Cm9 Ab^7>/2").voicing().s("gm_string_ensemble_1").attack(2).release(5).gain(.22).lpf(2600).room(.95)
+`,
+'Empty': `// Strudel DJ — say what to build
+setcpm(120/4)
+`
+};
+
+// ---------- settings ----------
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem('sdj.'+k); return v===null ? d : JSON.parse(v); }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem('sdj.'+k, JSON.stringify(v)); }catch{} }
+};
+const cfg = {
+  key: store.get('key',''), model: store.get('model','claude-haiku-5-5'),
+  prov: store.get('prov','gemini'), kGemini: store.get('kGemini',''), mGemini: store.get('mGemini','gemini-3.8-flash'),
+  kGroq: store.get('kGroq',''), mGroq: store.get('mGroq','openai/gpt-oss-120b'), mLocal: store.get('mLocal','Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC'),
+  rules: store.get('rules', true), lang: store.get('lang','de-DE'),
+  quant: store.get('quant','1'), speak: store.get('speak', true), hands: store.get('hands', false),
+  wake: store.get('wake','DJ'), preset: store.get('preset', Object.keys(PRESETS)[0])
+};
+$('preset').innerHTML = Object.keys(PRESETS).map(k=>`<option>${k}</option>`).join('');
+const fields = ['key','model','lang','quant','wake','preset','prov','kGemini','mGemini','kGroq','mGroq','mLocal'];
+fields.forEach(f => $(f).value = cfg[f]);
+$('speak').checked = cfg.speak; $('hands').checked = cfg.hands; $('rules').checked = cfg.rules;
+const showProv = () => document.querySelectorAll('.pv').forEach(d => d.hidden = d.id !== 'pv-' + $('prov').value);
+$('prov').onchange = showProv; showProv();
+const saveCfg = () => {
+  fields.forEach(f => { cfg[f] = $(f).value.trim(); store.set(f, cfg[f]); });
+  cfg.speak = $('speak').checked; store.set('speak', cfg.speak);
+  cfg.hands = $('hands').checked; store.set('hands', cfg.hands);
+  cfg.rules = $('rules').checked; store.set('rules', cfg.rules);
+  listen.sync();
+};
+$('set').onclick = () => $('dlg').showModal();
+$('close').onclick = () => { saveCfg(); $('dlg').close(); };
+$('dlg').addEventListener('close', saveCfg);
+$('loadPreset').onclick = () => { saveCfg(); pushUndo(); setCode(PRESETS[cfg.preset]); if (playing()) evalNow(); $('dlg').close(); say('Loaded ' + cfg.preset, 'ok', false); };
+$('logBtn').onclick = () => { $('log').textContent = logLines.join('\n\n') || 'No changes yet.'; $('logDlg').showModal(); };
+$('logClose').onclick = () => $('logDlg').close();
+
+// ---------- layout ----------
+const fit = () => {
+  document.documentElement.style.setProperty('--topH', $('top').offsetHeight + 'px');
+  document.documentElement.style.setProperty('--botH', $('bot').offsetHeight + 'px');
+};
+new ResizeObserver(fit).observe($('top')); new ResizeObserver(fit).observe($('bot')); fit();
+
+// ---------- strudel ----------
+const edEl = $('ed');
+let lastState = {};
+edEl.addEventListener('update', e => { lastState = e.detail || {}; });
+const ed = () => edEl.editor;
+const sched = () => ed()?.repl?.scheduler;
+const playing = () => !!sched()?.started;
+const getCode = () => ed()?.code ?? '';
+const setCode = c => ed().setCode(c);
+const ms = t => new Promise(r => setTimeout(r, t));
+const until = c => new Promise(r => { const iv = setInterval(() => { const s = sched(); if (!s?.started || s.now() >= c) { clearInterval(iv); r(); } }, 30); });
+const waitBars = async n => { const s = sched(); if (!s?.started) return; await until(Math.floor(s.now()) + n - 0.04); };
+const alignTo = async n => { const s = sched(); if (!n || !s?.started) return; const now = s.now(); await until(Math.ceil((now + 0.05) / n) * n - 0.04); };
+
+const boot = setInterval(() => {
+  if (!ed()) return;
+  clearInterval(boot);
+  try { ed().updateSettings({ ...(ed().settings || {}), isLineWrappingEnabled: true, fontSize: 13 }); } catch {}
+  setCode(store.get('code', null) || PRESETS[cfg.preset]);
+  $('status').innerHTML = '<b>Strudel DJ</b> · ready';
+}, 100);
+
+async function evalNow(){
+  lastState.evalError = undefined;
+  await ed().evaluate();
+  await ms(250);
+  return lastState.evalError ? String(lastState.evalError.message || lastState.evalError) : null;
+}
+
+let wakeLock = null;
+const keepAwake = async on => {
+  try { if (on && 'wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; } } catch {}
+};
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && playing()) keepAwake(true); });
+
+$('play').onclick = async () => {
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+  if (playing()) { ed().stop(); $('play').classList.remove('on'); $('play').textContent = '▶'; keepAwake(false); return; }
+  const err = await evalNow();
+  if (err) { say('Code error: ' + err, 'err', false); return; }
+  $('play').classList.add('on'); $('play').textContent = '■'; keepAwake(true); listen.sync();
+  say('Playing. Tap the mic to steer.', 'ok', false);
+};
+
+// ---------- code ops ----------
+const undoStack = [];
+const pushUndo = () => { undoStack.push(getCode()); if (undoStack.length > 40) undoStack.shift(); };
+$('undo').onclick = async () => {
+  if (!undoStack.length) return say('Nothing to undo', '', false);
+  setCode(undoStack.pop()); if (playing()) await evalNow(); say('Undone', 'ok', false); persist();
+};
+const persist = () => store.set('code', getCode());
+
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const blockRe = n => new RegExp(`^_?${esc(n)}:[\\s\\S]*?(?=^_?\\w+:\\s|^//|^setc|(?![\\s\\S]))`, 'm');
+const labels = c => [...c.matchAll(/^(_?)(\w+):\s/gm)].map(m => ({ name: m[2], muted: !!m[1] }));
+const opsApply = (code, ops) => {
+  for (const o of ops) {
+    const n = o.label;
+    if (o.op === 'set') { const blk = `${n}: ${String(o.body).trim()}\n\n`; code = blockRe(n).test(code) ? code.replace(blockRe(n), blk) : code.trimEnd() + '\n\n' + blk; }
+    else if (o.op === 'remove') code = code.replace(blockRe(n), '');
+    else if (o.op === 'mute') code = code.replace(new RegExp(`^${esc(n)}:`, 'm'), `_${n}:`);
+    else if (o.op === 'unmute') code = code.replace(new RegExp(`^_${esc(n)}:`, 'm'), `${n}:`);
+    else if (o.op === 'solo') { const keep = o.labels || []; code = code.replace(/^_?(\w+):(?=\s)/gm, (m, l) => keep.includes(l) ? `${l}:` : `_${l}:`); }
+    else if (o.op === 'tempo_now') code = setBpm(code, o.bpm);
+  }
+  return code;
+};
+const getBpm = c => { const m = c.match(/setcpm\(\s*([\d.]+)\s*\/\s*4\s*\)/); return m ? +m[1] : (c.match(/setcpm\(\s*([\d.]+)\s*\)/) ? +RegExp.$1 * 4 : 120); };
+const setBpm = (c, b) => /setcpm\([^)]*\)/.test(c) ? c.replace(/setcpm\([^)]*\)/, `setcpm(${Math.round(b)}/4)`) : `setcpm(${Math.round(b)}/4)\n` + c;
+
+async function rampTempo(to, bars){
+  const from = getBpm(getCode());
+  bars = Math.max(1, Math.min(32, bars|0 || 4));
+  for (let i = 1; i <= bars; i++) {
+    await waitBars(1);
+    setCode(setBpm(getCode(), from + (to - from) * i / bars));
+    if (playing()) await ed().evaluate();
+  }
+}
+
+const CORE = ['sub','bass','reese','pad','harp','cello','dub','keys','strings','piano'];
+async function bridgeTo(newCode, toBpm, introLabels){
+  // drums drop out, tempo glides over 8 bars with a snare riser, new track enters core-first
+  await alignTo(4);
+  const keep = labels(getCode()).map(l => l.name).filter(n => CORE.includes(n));
+  setCode(opsApply(getCode(), [{ op: 'solo', labels: keep }])); if (playing()) await ed().evaluate();
+  const from = getBpm(getCode()), to = toBpm || getBpm(newCode);
+  for (let i = 1; i <= 8; i++) {
+    await waitBars(1);
+    let c = setBpm(getCode(), from + (to - from) * i / 8);
+    if (i === 4) c = opsApply(c, [{ op: 'set', label: 'riser', body: 's("<sd*4 sd*8 sd*16 sd*32>").bank("RolandTR909").gain(saw.range(.1,.5).slow(4)).hpf(saw.range(300,3500).slow(4)).room(.5)' }]);
+    setCode(c); if (playing()) await ed().evaluate();
+  }
+  await alignTo(4);
+  const intro = introLabels && introLabels.length ? introLabels : labels(newCode).map(l => l.name).filter(n => CORE.includes(n) || /kick|break/.test(n));
+  setCode(setBpm(opsApply(newCode, [{ op: 'solo', labels: intro }]), to)); if (playing()) await ed().evaluate();
+  await waitBars(4);
+  setCode(setBpm(newCode, to)); if (playing()) return evalNow();
+  return null;
+}
+
+// ---------- the model ----------
+const SYSTEM = `You are the live-coding engine of "Strudel DJ", an app a person uses hands-free (often while driving) to steer a Strudel (strudel.cc) music set that is PLAYING RIGHT NOW. You receive the current code and a spoken or typed request (German or English, often loose, slangy or partial). Translate it into minimal edits and call apply_changes exactly once. Never stop the music.
+
+CODE CONVENTIONS
+- The track is "setcpm(BPM/4)" at the top, then named layers: "kick: <pattern>", "hats: ...", "sub: ...". A leading underscore mutes a layer ("_kick:").
+- Prefer the smallest edit: change one layer with op "set" (send the full new body of that layer, without the "label:" prefix), or mute/unmute/remove. Keep every other layer untouched.
+- Use "tempo" for BPM changes (it is ramped smoothly over the given bars). Never write setcpm inside a layer body.
+- Use "replace_all" only for a new track or genre change; then write the whole code (with setcpm and named layers) and set transition "bridge" so the app drops the drums, glides the tempo over 8 bars with a riser and brings the new track in core-first. Keep the key and core layer names (sub, pad, harp, dub, keys, bass) when the request is to change genre but keep the vibe.
+- "say": one short sentence (max 12 words, the user's language) that will be spoken aloud, e.g. "Bass is heavier now." No code in it.
+- If the request is unclear, make the most musical guess; do not ask questions.
+- Always answer through apply_changes (or, if tools are unavailable, a JSON object {"ops":[...],"say":"..."}).
+
+STRUDEL ESSENTIALS
+Mini-notation: "a b" sequence, "*n" repeat, "/n" slow, "[ ]" group, "< >" one per cycle, "," stack, "~" rest, "?" 50% chance, "(3,8)" euclid, "@n" weight, "!n" replicate, "|" random choice, "x:n" sample number.
+Notes: n("0 2 4").scale("F4:minor"), note("c4 eb4"), chord("<Fm9 Db^7>").voicing(), .anchor("F3"), .arp("0 1 2 3"), .add(7), .trans(12).
+Signals: sine saw tri square perlin rand, with .range(a,b).slow(n); e.g. .lpf(sine.range(300,2000).slow(16)).
+Functions: .fast .slow .rev() .ply(2) .iter(4) .early .late .struct("x ~ x ~") .mask("1 0") .degradeBy(.3) .swingBy(1/3,4) .every(4, x=>x.fast(2)) .sometimesBy(.3, x=>x.crush(4)) .off(1/8, x=>x.add(7)) .jux(x=>x.rev()) .segment(16) .cut(1) .chop(8) .slice(8,"0 3 2 1") .loopAt(2) .speed(1.1) .begin(.25).
+All methods need parentheses; higher-order functions take arrow functions.
+Effects: .gain .lpf .hpf .lpq .vowel("a e") .room(0-1) .size(0-1) .delay(0-1) .delaytime(3/8 or 3/16) .delayfeedback(<.9) .pan .shape(0-.5) .distort .crush(4-8) .attack .decay .sustain .release .legato .lpenv(3) .lpa .lpd .orbit(n) .duckorbit(n).duckdepth(0-1) (sidechain: kick sits on .orbit(2), other layers .duckorbit(2)).
+Tempo: setcpm(BPM/4). One cycle = one bar.
+
+SOUNDS (only use these)
+Drums: s("bd sd hh oh cp rim cr rd lt mt ht cb").bank("RolandTR909" | "RolandTR808" | "RolandTR707" | "LinnDrum" | "AkaiMPC60" | "EmuSP12"), breaks: s("amencutup").n("0..31 slices") with .cut(1).speed(~1.1), s("breaks165"), "jungle", "jungbass".
+Synths: sine triangle sawtooth square supersaw pulse white pink brown.
+Samples: piano, folkharp, harp, kalimba, marimba, vibraphone, vibraphone_bowed, steinway, sax, numbers, space, wind, gong, timpani, conga, bongo, shaker_small, tambourine, cowbell, clave.
+GM: gm_epiano1 gm_epiano2 gm_drawbar_organ gm_percussive_organ gm_rock_organ gm_electric_guitar_muted gm_electric_guitar_clean gm_acoustic_bass gm_electric_bass_finger gm_fretless_bass gm_synth_bass_1 gm_synth_bass_2 gm_violin gm_viola gm_cello gm_contrabass gm_pizzicato_strings gm_string_ensemble_1 gm_synth_strings_1 gm_choir_aahs gm_voice_oohs gm_trumpet gm_muted_trumpet gm_brass_section gm_alto_sax gm_tenor_sax gm_flute gm_harmonica gm_accordion gm_kalimba gm_steel_drums gm_pad_warm gm_pad_halo gm_pad_new_age gm_pad_bowed gm_pad_sweep gm_fx_atmosphere gm_fx_echoes gm_lead_2_sawtooth gm_vibraphone gm_marimba gm_tubular_bells gm_music_box.
+
+KNOWN GOTCHAS
+- Chord symbols: maj7 is written "^7" (Ab^7). "Abmaj7" and "7sus4" are rejected. Safe: m7 m9 ^7 7 9 11 6 m6 dim aug.
+- Keep delayfeedback below .9 and gain of any single layer below 1.5 to avoid blowing up the mix.
+- gm_ and piano samples load on first use; a missed first note is normal.
+
+TRANSLATION HINTS
+darker/underwater -> lower lpf, more room; brighter -> raise lpf; more dub/echo -> delayfeedback .75-.85, delaytime 3/8; drier -> less delay/room; heavier bass -> lower lpf on bass, shape .3-.4, gain up, sidechain; drop/strip the drums -> mute drum layers; bring it back -> unmute; build-up -> riser layer (sd rolls with gain saw.range) and opening filter; skank -> offbeat chord chops (gm_electric_guitar_muted, struct "[~ x]*2"), bubble organ; one drop -> kick and rim on beat 3 of a half-time bar (.slow(2)); steppas -> kick on every beat; UK garage -> 2-step kick "bd ~ ~ ~ ~ ~ ~ ~ ~ ~ bd ~ ~ ~ ~ ~", swung hats .swingBy(1/3,4), 130-134 BPM; jungle -> amencutup chops at 165-172 BPM with half-time sub; drum and bass -> 172 BPM two-step kick/snare, reese (supersaw) bass; techno -> four-on-the-floor 909, offbeat open hat, 125-135 BPM; ambient -> fewer drums, long attack pads, big room.`;
+
+const SYSTEM_SHORT = `You edit a playing Strudel (strudel.cc) music track. The code has "setcpm(BPM/4)" and named layers like "kick: s(\"bd*4\")...". "_name:" means muted.
+Return ONLY JSON: {"ops":[...],"say":"short sentence"}.
+ops: {"op":"set","label":"sub","body":"<full new pattern without label>"} | {"op":"mute","label":"x"} | {"op":"unmute","label":"x"} | {"op":"remove","label":"x"} | {"op":"tempo","bpm":130,"bars":4} | {"op":"replace_all","code":"...","transition":"bridge"}.
+Change as little as possible. Keep the same sounds and syntax style as the existing code. Effects: .gain .lpf .hpf .room .delay .delaytime .delayfeedback(<.9) .shape .crush. Mini-notation: "a b" sequence, "*n" repeat, "[ ]" group, "< >" alternate, "~" rest. Chords: use "^7" not "maj7".
+Example: request "bass rounder and lower" -> {"ops":[{"op":"set","label":"sub","body":"n(\"0 ~ 3 ~\").scale(\"F1:minor\").s(\"sine\").lpf(180).gain(1)"}],"say":"Bass is rounder."}`;
+
+const TOOL = {
+  name: 'apply_changes',
+  description: 'Apply edits to the playing Strudel code.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      ops: { type: 'array', description: 'Edits in order.', items: {
+        type: 'object',
+        properties: {
+          op: { type: 'string', enum: ['set','remove','mute','unmute','solo','tempo','replace_all'] },
+          label: { type: 'string', description: 'Layer name for set/remove/mute/unmute.' },
+          body: { type: 'string', description: 'For set: the full layer pattern without "label:".' },
+          labels: { type: 'array', items: { type: 'string' }, description: 'For solo: layers to keep audible.' },
+          bpm: { type: 'number', description: 'For tempo (and optionally replace_all).' },
+          bars: { type: 'number', description: 'For tempo: bars to ramp over (1-32).' },
+          code: { type: 'string', description: 'For replace_all: the whole new code.' },
+          transition: { type: 'string', enum: ['bridge','cut'], description: 'For replace_all.' },
+          intro: { type: 'array', items: { type: 'string' }, description: 'For replace_all with bridge: layers that enter first.' }
+        },
+        required: ['op']
+      }},
+      say: { type: 'string', description: 'One short sentence to speak back.' }
+    },
+    required: ['ops','say']
+  }
+};
+
+const history = [];
+const JSON_RULE = `\n\nOUTPUT: reply with ONLY a JSON object {"ops":[...],"say":"..."} using the ops described (op: set|remove|mute|unmute|solo|tempo|replace_all). No prose, no markdown.`;
+async function askModel(request, code, errorNote){
+  const msg = `CURRENT CODE (bpm ${getBpm(code)}):\n\`\`\`\n${code}\n\`\`\`\n\nREQUEST: ${request}` + (errorNote ? `\n\nYOUR PREVIOUS EDIT FAILED with: ${errorNote}\nThe code above is the restored working version. Fix the problem.` : '');
+  const messages = [...history.slice(-6), { role: 'user', content: msg }];
+  let plan;
+  if (cfg.prov === 'anthropic') plan = await askAnthropic(messages);
+  else if (cfg.prov === 'local') plan = await askLocal(msg);
+  else plan = await askOpenAICompat(messages);
+  if (!plan || !Array.isArray(plan.ops)) throw new Error('The model returned no usable edit.');
+  history.push({ role: 'user', content: `REQUEST: ${request}` }, { role: 'assistant', content: `Done: ${plan.say}` });
+  if (history.length > 12) history.splice(0, history.length - 12);
+  return plan;
+}
+const parseJSON = t => { if (!t) return null; const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) return null; try { return JSON.parse(t.slice(a, b + 1)); } catch { return null; } };
+async function askOpenAICompat(messages){
+  const g = cfg.prov === 'gemini';
+  const key = g ? cfg.kGemini : cfg.kGroq;
+  if (!key) throw new Error(`Add your free ${g ? 'Gemini' : 'Groq'} key in ⚙ settings.`);
+  const url = g ? 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' : 'https://api.groq.com/openai/v1/chat/completions';
+  const body = {
+    model: (g ? cfg.mGemini : cfg.mGroq) || (g ? 'gemini-3.8-flash' : 'openai/gpt-oss-120b'),
+    messages: [{ role: 'system', content: SYSTEM }, ...messages],
+    tools: [{ type: 'function', function: { name: TOOL.name, description: TOOL.description, parameters: TOOL.input_schema } }],
+    tool_choice: 'required'
+  };
+  if (g) body.reasoning_effort = 'low';
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
+  if (res.status === 429) throw new Error('Free limit reached for now — try again in a minute, or switch model in ⚙.');
+  if (!res.ok) { let t = ''; try { const j = await res.json(); t = (j.error && (j.error.message || j.error)) || ''; if (Array.isArray(j) && j[0]?.error) t = j[0].error.message; } catch {} throw new Error(`API ${res.status}: ${t || res.statusText}`); }
+  const data = await res.json();
+  const m = data.choices?.[0]?.message || {};
+  const call = (m.tool_calls || [])[0];
+  if (call) { const a = call.function?.arguments; return typeof a === 'string' ? (parseJSON(a) || JSON.parse(a)) : a; }
+  return parseJSON(m.content);
+}
+let webllm = null, engine = null, engineModel = null;
+async function loadLocal(onp){
+  if (engine && engineModel === cfg.mLocal) return engine;
+  if (!navigator.gpu) throw new Error('On-device models need iOS 26 (WebGPU). Use Gemini or Groq instead.');
+  webllm = webllm || await import('https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm');
+  engine = await webllm.CreateMLCEngine(cfg.mLocal, { initProgressCallback: p => onp && onp(p) });
+  engineModel = cfg.mLocal;
+  return engine;
+}
+const localProgress = p => { $('status').innerHTML = '<b>Model</b> · ' + (p.text || '').slice(0, 80); };
+$('dlLocal').onclick = async () => { saveCfg(); try { await loadLocal(localProgress); $('status').innerHTML = '<b>Strudel DJ</b> · on-device model ready'; } catch (e) { say(e.message, 'err', false); } };
+async function askLocal(msg){
+  const e = await loadLocal(localProgress);
+  const r = await e.chat.completions.create({
+    messages: [{ role: 'system', content: SYSTEM_SHORT }, { role: 'user', content: msg }],
+    temperature: 0.2, max_tokens: 1200, response_format: { type: 'json_object' }
+  });
+  $('status').innerHTML = '<b>Strudel DJ</b> · on-device';
+  return parseJSON(r.choices?.[0]?.message?.content);
+}
+async function askAnthropic(messages){
+  if (!cfg.key) throw new Error('Add your Anthropic API key in ⚙ settings.');
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': cfg.key,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: cfg.model, max_tokens: 4096,
+      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+      tools: [TOOL], tool_choice: { type: 'tool', name: 'apply_changes' },
+      messages
+    })
+  });
+  if (!res.ok) { let t = ''; try { t = (await res.json()).error?.message; } catch {} throw new Error(`API ${res.status}: ${t || res.statusText}`); }
+  const data = await res.json();
+  const tu = (data.content || []).find(b => b.type === 'tool_use');
+  if (!tu) throw new Error('No edit returned.');
+  return tu.input;
+}
+
+async function applyPlan(plan){
+  const ops = plan.ops || [];
+  const full = ops.find(o => o.op === 'replace_all');
+  const tempo = ops.find(o => o.op === 'tempo');
+  if (full) {
+    if (full.transition !== 'cut' && playing()) return await bridgeTo(full.code, full.bpm || tempo?.bpm, full.intro);
+    await alignTo(+cfg.quant);
+    setCode(full.code);
+    return playing() ? await evalNow() : null;
+  }
+  const quick = ops.filter(o => o.op !== 'tempo');
+  if (quick.length) {
+    await alignTo(+cfg.quant);
+    setCode(opsApply(getCode(), quick));
+    const err = playing() ? await evalNow() : null;
+    if (err) return err;
+  }
+  if (tempo) await rampTempo(tempo.bpm, tempo.bars || 4);
+  return null;
+}
+
+// ---------- built-in commands (no model) ----------
+const GROUPS = {
+  drums: ['kick','hats','ohat','clap','snare','drop','fill','shaker','breaks','ghost','perc','crash','rim','riser'],
+  bass: ['sub','bass','reese'], keys: ['dub','keys','skank','bubble','stabs','piano','organ'],
+  strings: ['pad','strings','cello','violin'], harp: ['harp'], kick: ['kick'], hats: ['hats','ohat','shaker'],
+  vocals: ['mic','choir','vox'], melody: ['melodica','harp','piano','lead']
+};
+const WORDS = [
+  [/\b(drums?|schlagzeug|beat|percussion|perc)\b/, 'drums'], [/\b(bass|bassline|basslinie|sub)\b/, 'bass'],
+  [/\b(kick|kicks|bassdrum)\b/, 'kick'], [/\b(hats?|hi-?hats?|hihats?|becken)\b/, 'hats'],
+  [/\b(keys|chords?|akkorde?|piano|klavier|skank|organ|orgel|stabs?)\b/, 'keys'], [/\b(strings?|streicher|pad|pads|cello)\b/, 'strings'],
+  [/\b(harp|harfe)\b/, 'harp'], [/\b(voc(al|als)?|stimme|choir|chor)\b/, 'vocals'], [/\b(melod(y|ie)|melodica)\b/, 'melody']
+];
+const findTargets = (t, code) => {
+  const have = labels(code).map(l => l.name);
+  const direct = have.filter(n => new RegExp(`\\b${n}\\b`).test(t));
+  if (direct.length) return direct;
+  for (const [re, g] of WORDS) if (re.test(t)) return GROUPS[g].filter(n => have.includes(n));
+  return null;
+};
+const scaleNum = (code, label, fn, re, add) => code.replace(blockRe(label), blk => {
+  if (re.test(blk)) return blk.replace(re, (m, a, v, b) => a + fn(+v) + b);
+  return add ? blk.trimEnd() + add + '\n\n' : blk;
+});
+function rules(t){
+  t = t.toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
+  const code = getCode(), all = labels(code).map(l => l.name);
+  const tg = findTargets(t, code);
+  const nonDrums = all.filter(n => !GROUPS.drums.includes(n));
+  const m = (re) => re.test(t);
+  // tempo
+  let x = t.match(/(?:tempo|bpm)\s*(?:auf|to|=)?\s*(\d{2,3})|(\d{2,3})\s*bpm/);
+  if (x) return { ops: [{ op: 'tempo', bpm: +(x[1] || x[2]), bars: 4 }], say: `Tempo ${x[1] || x[2]}.` };
+  if (m(/^(faster|schneller|tempo (up|hoch|rauf))\b/) && !tg) return { ops: [{ op: 'tempo', bpm: getBpm(code) + 4, bars: 4 }], say: 'A bit faster.' };
+  if (m(/^(slower|langsamer|tempo (down|runter))\b/) && !tg) return { ops: [{ op: 'tempo', bpm: getBpm(code) - 4, bars: 4 }], say: 'A bit slower.' };
+  // breakdown / everything back
+  if (m(/\b(break ?down|drums? (out|weg|raus|aus)|ohne (drums|beat|schlagzeug)|strip (it )?down|kill the drums)\b/)) return { ops: [{ op: 'solo', labels: nonDrums }], say: 'Drums out.' };
+  if (m(/\b(bring (it|everything|all) back|alles (wieder )?(rein|an|zurück)|everything (back|in)|full mix|drop it)\b/)) return { ops: all.map(n => ({ op: 'unmute', label: n })), say: 'Everything back in.' };
+  if (!tg) {
+    if (m(/^(more|mehr) (echo|delay|dub)\b/)) return { custom: c => all.reduce((c, n) => scaleNum(c, n, v => Math.min(.88, +(v + .08).toFixed(2)), /(\.delayfeedback\()([\d.]+)(\))/), c), say: 'More echo.' };
+    if (m(/^(less|weniger) (echo|delay|dub)\b/)) return { custom: c => all.reduce((c, n) => scaleNum(c, n, v => Math.max(0, +(v - .1).toFixed(2)), /(\.delayfeedback\()([\d.]+)(\))/), c), say: 'Less echo.' };
+    if (m(/^(more|mehr) (reverb|hall|room|raum)\b/)) return { custom: c => nonDrums.reduce((c, n) => scaleNum(c, n, v => Math.min(1, +(v + .1).toFixed(2)), /(\.room\()([\d.]+)(\))/), c), say: 'More reverb.' };
+    if (m(/^(less|weniger) (reverb|hall|room|raum)\b/)) return { custom: c => nonDrums.reduce((c, n) => scaleNum(c, n, v => Math.max(0, +(v - .15).toFixed(2)), /(\.room\()([\d.]+)(\))/), c), say: 'Less reverb.' };
+    return null;
+  }
+  const names = tg.join(', ');
+  if (m(/\b(mute|aus|weg|raus|stop|kill|ohne|off|remove)\b/)) return { ops: tg.map(n => ({ op: 'mute', label: n })), say: `${names} out.` };
+  if (m(/\b(unmute|an|rein|zurück|back|wieder|on|bring)\b/)) return { ops: tg.map(n => ({ op: 'unmute', label: n })), say: `${names} back in.` };
+  if (m(/\b(solo|nur|only|just)\b/)) return { ops: [{ op: 'solo', labels: tg }], say: `Only ${names}.` };
+  const gainBy = f => ({ custom: c => tg.reduce((c, n) => scaleNum(c, n, v => +(v * f).toFixed(2), /(\.postgain\()([\d.]+)(\))/, `.postgain(${f})`), c) });
+  if (m(/\b(louder|lauter|more|mehr|up|hoch|turn up|stärker)\b/) && !m(/\b(echo|delay|hall|reverb)\b/)) return { ...gainBy(1.25), say: `${names} louder.` };
+  if (m(/\b(quieter|leiser|softer|less|weniger|down|runter|turn down)\b/) && !m(/\b(echo|delay|hall|reverb)\b/)) return { ...gainBy(0.8), say: `${names} quieter.` };
+  if (m(/\b(darker|dunkler|muffled|dumpfer|closed|zu)\b/)) return { custom: c => tg.reduce((c, n) => scaleNum(c, n, v => Math.round(Math.max(80, v * .7)), /(\.lpf\()(\d+)(\))/, '.lpf(900)'), c), say: `${names} darker.` };
+  if (m(/\b(brighter|heller|open|offener|auf)\b/)) return { custom: c => tg.reduce((c, n) => scaleNum(c, n, v => Math.round(Math.min(12000, v * 1.4)), /(\.lpf\()(\d+)(\))/), c), say: `${names} brighter.` };
+  if (m(/\b(echo|delay|dub)\b/)) return { custom: c => tg.reduce((c, n) => scaleNum(c, n, v => Math.min(.88, +(v + .1).toFixed(2)), /(\.delayfeedback\()([\d.]+)(\))/, '.delay(.5).delaytime(3/8).delayfeedback(.6)'), c), say: `More echo on ${names}.` };
+  return null;
+}
+async function applyRule(r){
+  if (r.custom) { await alignTo(+cfg.quant); setCode(r.custom(getCode())); return playing() ? await evalNow() : null; }
+  return applyPlan(r);
+}
+
+let busy = false, pending = null;
+const logLines = [];
+async function handle(text){
+  text = (text || '').trim();
+  if (!text) return;
+  if (busy) { pending = text; say('Queued: ' + text, '', false); return; }
+  busy = true; $('mic').classList.add('busy');
+  say('… ' + text, '', false);
+  const before = getCode();
+  const low = text.toLowerCase();
+  if (/^(undo|rückgängig|zurück|nochmal zurück)\b/.test(low)) { busy = false; $('mic').classList.remove('busy'); return $('undo').onclick(); }
+  if (/^(stop|stopp|music off|musik aus)$/.test(low) && playing()) { busy = false; $('mic').classList.remove('busy'); return $('play').onclick(); }
+  try {
+    pushUndo();
+    const r = cfg.rules ? rules(text) : null;
+    if (r) {
+      const err = await applyRule(r);
+      if (!err) { logLines.unshift(`${new Date().toLocaleTimeString()}  "${text}"\n→ ${r.say} (built-in)`); persist(); say(r.say, 'ok', true); return; }
+      setCode(before); if (playing()) await evalNow();
+    }
+    let plan = await askModel(text, before);
+    let err = await applyPlan(plan);
+    if (err) {
+      setCode(before); if (playing()) await evalNow();
+      say('Fixing: ' + err, 'err', false);
+      plan = await askModel(text, before, err);
+      err = await applyPlan(plan);
+      if (err) { setCode(before); if (playing()) await evalNow(); undoStack.pop(); throw new Error('Could not apply: ' + err); }
+    }
+    logLines.unshift(`${new Date().toLocaleTimeString()}  "${text}"\n→ ${plan.say}`);
+    persist();
+    say(plan.say || 'Done.', 'ok', true);
+  } catch (e) {
+    say(e.message, 'err', true);
+  } finally {
+    busy = false; $('mic').classList.remove('busy');
+    if (pending) { const nx = pending; pending = null; handle(nx); }
+  }
+}
+
+function say(t, cls, aloud){
+  const r = $('reply'); r.textContent = t; r.className = cls || '';
+  if (aloud && cfg.speak && 'speechSynthesis' in window) {
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = cfg.lang; u.rate = 1.05; speechSynthesis.speak(u); } catch {}
+  }
+}
+
+$('form').addEventListener('submit', e => { e.preventDefault(); const v = $('q').value; $('q').value = ''; $('q').blur(); handle(v); });
+
+// ---------- speech ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const listen = {
+  rec: null, on: false, ptt: false,
+  start(ptt){
+    if (!SR) { $('q').focus(); say('Use the keyboard mic to dictate.', '', false); return; }
+    this.stop();
+    const r = new SR(); this.rec = r; this.ptt = ptt;
+    r.lang = cfg.lang; r.interimResults = true; r.continuous = !ptt; r.maxAlternatives = 1;
+    let finalText = '';
+    r.onresult = ev => {
+      let interim = '';
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const t = ev.results[i][0].transcript;
+        if (ev.results[i].isFinal) {
+          if (ptt) finalText += t;
+          else this.wake(t);
+        } else interim += t;
+      }
+      if (interim) $('reply').textContent = '🎙 ' + interim;
+    };
+    r.onerror = ev => { if (ev.error === 'not-allowed') say('Microphone or speech not allowed. Check Settings › Safari, and that Siri is on.', 'err', false); };
+    r.onend = () => {
+      $('mic').classList.remove('live');
+      if (ptt) { this.rec = null; if (finalText) handle(finalText); else say('Didn’t catch that.', '', false); }
+      else if (this.on) setTimeout(() => this.on && this.start(false), 300);
+    };
+    try { r.start(); $('mic').classList.add('live'); this.on = !ptt; } catch (e) { say('Speech: ' + e.message, 'err', false); }
+  },
+  stop(){ this.on = false; if (this.rec) { try { this.rec.stop(); } catch {} } },
+  wake(t){
+    const w = (cfg.wake || 'DJ').toLowerCase();
+    const s = t.toLowerCase().trim();
+    const i = s.indexOf(w);
+    if (i === -1) return;
+    const cmd = t.trim().slice(i + w.length).replace(/^[\s,.:!-]+/, '');
+    if (cmd) handle(cmd);
+  },
+  sync(){ if (cfg.hands) { if (!this.on) this.start(false); } else if (this.on) this.stop(); }
+};
+$('mic').onclick = () => {
+  if (cfg.hands) { cfg.hands = false; store.set('hands', false); $('hands').checked = false; listen.stop(); say('Hands-free off', '', false); return; }
+  if (listen.rec && listen.ptt) { listen.rec.stop(); return; }
+  listen.start(true);
+};
+$('mic').addEventListener('contextmenu', e => e.preventDefault());
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.__sdj = { opsApply, applyPlan, handle, getCode, setCode, labels, getBpm, setBpm, askModel: (...a) => askModel(...a), cfg };
+}
+</script>
+</body>
+</html>
