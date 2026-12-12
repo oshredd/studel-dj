@@ -13,68 +13,117 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
-:root{--bg:#0b0f0e;--panel:#141a18;--ink:#e8efe9;--dim:#8a9a92;--acc:#3ddc84;--warn:#ff6b5c;--line:#24302b}
+:root{--bg:#050607;--ink:#eef3f1;--dim:#6f7a77;--acc:#5cf2b0;--think:#f5c542;--warn:#ff6b5c;--line:#1a2022;--panel:#0d1112}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
-button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:12px;min-height:44px;min-width:44px;padding:0 14px;cursor:pointer}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:22px;min-height:44px;min-width:44px;padding:0 12px;cursor:pointer}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-#top{position:fixed;top:0;left:0;right:0;padding:calc(env(safe-area-inset-top) + 6px) calc(env(safe-area-inset-right) + 10px) 6px calc(env(safe-area-inset-left) + 10px);display:flex;gap:8px;align-items:center;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
-#status{flex:1;font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#status b{color:var(--ink);font-weight:600}
-#play.on{background:var(--acc);color:#04130b;border-color:var(--acc)}
+#viz{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+#bgcode{position:fixed;inset:0;margin:0;padding:calc(env(safe-area-inset-top) + 70px) 22px 140px;z-index:1;pointer-events:none;
+  font:11px/1.65 ui-monospace,Menlo,monospace;color:var(--ink);opacity:.16;white-space:pre-wrap;word-break:break-all;overflow:hidden;
+  -webkit-mask-image:linear-gradient(transparent,#000 18%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 70%,transparent)}
+#bgcode .ln{display:block;transition:color 2.5s,text-shadow 2.5s}
+#bgcode .ln.hot{color:var(--acc);text-shadow:0 0 12px var(--acc);opacity:1}
+#bgcode .ln.mute{opacity:.35}
+#scroller{will-change:transform}
 
-#stage{position:fixed;left:0;right:0;top:var(--topH,56px);bottom:var(--botH,150px);overflow:auto;-webkit-overflow-scrolling:touch}
-#stage .cm-editor{font-size:12.5px;min-height:100%}
-#stage .cm-scroller{font-family:ui-monospace,Menlo,monospace!important}
+#stage{position:fixed;left:-200vw;top:0;width:100vw;height:50vh;opacity:0;pointer-events:none}
 
-#bot{position:fixed;left:0;right:0;bottom:0;padding:8px calc(env(safe-area-inset-right) + 10px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 10px);background:var(--bg);border-top:1px solid var(--line);z-index:5}
-#reply{font-size:14px;color:var(--dim);min-height:20px;margin-bottom:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tap{position:fixed;inset:0;z-index:2}
+#center{position:fixed;left:0;right:0;top:50%;transform:translateY(-50%);z-index:3;pointer-events:none;text-align:center;padding:0 28px}
+#hint{font-size:12px;letter-spacing:.02em;color:var(--dim);margin-bottom:10px;min-height:16px}
+#reply{font-size:22px;font-weight:300;line-height:1.3;color:var(--ink);min-height:30px;transition:opacity .6s}
 #reply.err{color:var(--warn)}
 #reply.ok{color:var(--acc)}
-#row{display:flex;gap:8px;align-items:stretch}
-#mic{width:76px;height:76px;border-radius:38px;flex:none;font-size:30px;background:#1d2a24;border:2px solid var(--acc)}
-#mic.live{background:var(--acc);color:#04130b;animation:pulse 1.2s infinite}
-#mic.busy{border-color:#f5c542}
-@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(61,220,132,.15)}}
-#form{flex:1;display:flex;gap:8px}
-#q{flex:1;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:0 12px;min-height:76px}
-#send{width:60px}
+#reply.fade{opacity:0}
 
-dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(520px,94vw);max-height:88dvh;overflow:auto;padding:18px}
-dialog::backdrop{background:rgba(0,0,0,.6)}
-dialog h2{margin:0 0 12px;font-size:20px}
+#top{position:fixed;top:0;left:0;right:0;z-index:4;display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 14px) 0 calc(env(safe-area-inset-left) + 14px);pointer-events:none}
+#top>div{display:flex;gap:6px;pointer-events:auto}
+#top button{opacity:.55;border-color:transparent;font-size:17px}
+#top button:active{opacity:1}
+#play.on{color:var(--acc);opacity:.9}
+
+#foot{position:fixed;left:0;right:0;bottom:0;z-index:4;display:flex;justify-content:space-between;align-items:center;padding:0 calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 14px);pointer-events:none}
+#status{font:11px/1.2 ui-monospace,Menlo,monospace;color:var(--dim);letter-spacing:.04em}
+#status b{color:var(--ink);font-weight:500}
+#kb{pointer-events:auto;opacity:.55;border-color:transparent}
+#mic{display:none}
+
+#sheet{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:12px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);background:rgba(5,6,7,.92);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);transform:translateY(110%);transition:transform .25s}
+#sheet.open{transform:none}
+#form{display:flex;gap:8px}
+#q{flex:1;font-size:16px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:0 16px;min-height:48px;-webkit-user-select:text;user-select:text}
+#send{min-width:52px;color:var(--acc);border-color:var(--acc)}
+
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:18px;width:min(520px,94vw);max-height:88dvh;overflow:auto;padding:18px;-webkit-user-select:text;user-select:text}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog h2{margin:0 0 12px;font-size:20px;font-weight:500}
 dialog label{display:block;font-size:13px;color:var(--dim);margin:12px 0 4px}
 dialog input,dialog select{width:100%;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px}
 dialog .chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px}
 dialog .chk input{width:22px;height:22px}
 dialog p{font-size:13px;color:var(--dim)}
+dialog button{border-radius:12px}
 .pv[hidden]{display:none}
 #log{font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:var(--dim);max-height:40dvh;overflow:auto}
 .rowbtn{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
 </style>
+<script>
+// tap the master output into an analyser for the visualiser (installed before Strudel loads)
+(() => {
+  const V = window.__viz = { an: null };
+  const orig = AudioNode.prototype.connect; V.n = 0;
+  AudioNode.prototype.connect = function (dest, ...rest) {
+    const r = orig.call(this, dest, ...rest);
+    try {
+      if (dest instanceof AudioDestinationNode && !this.__vizSink && !(dest.context instanceof OfflineAudioContext)) { V.n++;
+        const ctx = dest.context;
+        if (!V.an || V.an.context !== ctx) {
+          V.an = ctx.createAnalyser(); V.an.fftSize = 2048; V.an.smoothingTimeConstant = .82;
+          const sink = ctx.createGain(); sink.gain.value = 0; sink.__vizSink = true;
+          orig.call(V.an, sink); orig.call(sink, ctx.destination);
+        }
+        if (this !== V.an) orig.call(this, V.an);
+      }
+    } catch (e) {}
+    return r;
+  };
+})();
+</script>
 </head>
 <body>
-<div id="top">
-  <button id="play" aria-label="Play or stop">▶</button>
-  <div id="status"><b>Strudel DJ</b> · loading sounds…</div>
-  <button id="undo" aria-label="Undo last change">↶</button>
-  <button id="logBtn" aria-label="Change log">☰</button>
-  <button id="set" aria-label="Settings">⚙</button>
+<canvas id="viz" aria-hidden="true"></canvas>
+<pre id="bgcode" aria-hidden="true"><div id="scroller"></div></pre>
+<div id="stage"><strudel-editor id="ed"></strudel-editor></div>
+<div id="tap" role="button" aria-label="Tap to start, tap to talk"></div>
+
+<div id="center">
+  <div id="hint">tap anywhere to start</div>
+  <div id="reply"></div>
 </div>
 
-<div id="stage"><strudel-editor id="ed"></strudel-editor></div>
-
-<div id="bot">
-  <div id="reply">Tap ▶ to start the mix, then tap the mic and say what you want.</div>
-  <div id="row">
-    <button id="mic" aria-label="Talk">🎙</button>
-    <form id="form" autocomplete="off">
-      <input id="q" placeholder="e.g. heavier bass, drop the drums for 8 bars" enterkeyhint="send">
-      <button id="send" aria-label="Send">➤</button>
-    </form>
+<div id="top">
+  <div><button id="play" aria-label="Play or stop">▶</button></div>
+  <div>
+    <button id="undo" aria-label="Undo last change">↶</button>
+    <button id="logBtn" aria-label="Change log">≡</button>
+    <button id="set" aria-label="Settings">⚙</button>
   </div>
+</div>
+
+<div id="foot">
+  <div id="status"><b>STRUDEL DJ</b> · loading</div>
+  <button id="kb" aria-label="Type a prompt">⌨</button>
+</div>
+<button id="mic" aria-hidden="true" tabindex="-1"></button>
+
+<div id="sheet">
+  <form id="form" autocomplete="off">
+    <input id="q" placeholder="type a change…" enterkeyhint="send">
+    <button id="send" aria-label="Send">➤</button>
+  </form>
 </div>
 
 <dialog id="dlg">
@@ -245,13 +294,6 @@ $('loadPreset').onclick = () => { saveCfg(); pushUndo(); setCode(PRESETS[cfg.pre
 $('logBtn').onclick = () => { $('log').textContent = logLines.join('\n\n') || 'No changes yet.'; $('logDlg').showModal(); };
 $('logClose').onclick = () => $('logDlg').close();
 
-// ---------- layout ----------
-const fit = () => {
-  document.documentElement.style.setProperty('--topH', $('top').offsetHeight + 'px');
-  document.documentElement.style.setProperty('--botH', $('bot').offsetHeight + 'px');
-};
-new ResizeObserver(fit).observe($('top')); new ResizeObserver(fit).observe($('bot')); fit();
-
 // ---------- strudel ----------
 const edEl = $('ed');
 let lastState = {};
@@ -271,7 +313,8 @@ const boot = setInterval(() => {
   clearInterval(boot);
   try { ed().updateSettings({ ...(ed().settings || {}), isLineWrappingEnabled: true, fontSize: 13 }); } catch {}
   setCode(store.get('code', null) || PRESETS[cfg.preset]);
-  $('status').innerHTML = '<b>Strudel DJ</b> · ready';
+  $('status').innerHTML = '<b>STRUDEL DJ</b> · ready';
+  renderCode();
 }, 100);
 
 async function evalNow(){
@@ -289,11 +332,11 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 $('play').onclick = async () => {
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
-  if (playing()) { ed().stop(); $('play').classList.remove('on'); $('play').textContent = '▶'; keepAwake(false); return; }
+  if (playing()) { ed().stop(); $('play').classList.remove('on'); $('play').textContent = '▶'; keepAwake(false); hint(); return; }
   const err = await evalNow();
   if (err) { say('Code error: ' + err, 'err', false); return; }
   $('play').classList.add('on'); $('play').textContent = '■'; keepAwake(true); listen.sync();
-  say('Playing. Tap the mic to steer.', 'ok', false);
+  say('', '', false); hint();
 };
 
 // ---------- code ops ----------
@@ -592,7 +635,7 @@ async function handle(text){
   if (!text) return;
   if (busy) { pending = text; say('Queued: ' + text, '', false); return; }
   busy = true; $('mic').classList.add('busy');
-  say('… ' + text, '', false);
+  say(text, '', false); $('hint').textContent = 'thinking';
   const before = getCode();
   const low = text.toLowerCase();
   if (/^(undo|rückgängig|zurück|nochmal zurück)\b/.test(low)) { busy = false; $('mic').classList.remove('busy'); return $('undo').onclick(); }
@@ -625,21 +668,23 @@ async function handle(text){
   }
 }
 
+let fadeT = 0;
 function say(t, cls, aloud){
   const r = $('reply'); r.textContent = t; r.className = cls || '';
+  clearTimeout(fadeT); if (t && cls !== '') fadeT = setTimeout(() => r.classList.add('fade'), cls === 'err' ? 7000 : 3500);
   if (aloud && cfg.speak && 'speechSynthesis' in window) {
     try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = cfg.lang; u.rate = 1.05; speechSynthesis.speak(u); } catch {}
   }
 }
 
-$('form').addEventListener('submit', e => { e.preventDefault(); const v = $('q').value; $('q').value = ''; $('q').blur(); handle(v); });
+$('form').addEventListener('submit', e => { e.preventDefault(); const v = $('q').value; $('q').value = ''; $('q').blur(); $('sheet').classList.remove('open'); handle(v); });
 
 // ---------- speech ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const listen = {
   rec: null, on: false, ptt: false,
   start(ptt){
-    if (!SR) { $('q').focus(); say('Use the keyboard mic to dictate.', '', false); return; }
+    if (!SR) { openSheet(); return; }
     this.stop();
     const r = new SR(); this.rec = r; this.ptt = ptt;
     r.lang = cfg.lang; r.interimResults = true; r.continuous = !ptt; r.maxAlternatives = 1;
@@ -653,7 +698,7 @@ const listen = {
           else this.wake(t);
         } else interim += t;
       }
-      if (interim) $('reply').textContent = '🎙 ' + interim;
+      if (interim) { $('reply').className = ''; $('reply').textContent = interim; }
     };
     r.onerror = ev => { if (ev.error === 'not-allowed') say('Microphone or speech not allowed. Check Settings › Safari, and that Siri is on.', 'err', false); };
     r.onend = () => {
@@ -680,6 +725,107 @@ $('mic').onclick = () => {
   listen.start(true);
 };
 $('mic').addEventListener('contextmenu', e => e.preventDefault());
+
+// ---------- tap-to-talk + visuals ----------
+function hint(){
+  const h = $('hint');
+  if (listen.rec && listen.ptt) h.textContent = 'listening · tap to send';
+  else if (busy) h.textContent = 'thinking';
+  else if (!playing()) h.textContent = 'tap anywhere to start';
+  else if (cfg.hands) h.textContent = `hands-free · say “${cfg.wake || 'DJ'} …”`;
+  else h.textContent = 'tap to talk';
+}
+setInterval(hint, 400);
+const openSheet = () => { $('sheet').classList.add('open'); setTimeout(() => $('q').focus(), 50); };
+$('kb').onclick = openSheet;
+$('tap').addEventListener('click', async () => {
+  if ($('sheet').classList.contains('open')) { $('sheet').classList.remove('open'); $('q').blur(); return; }
+  if (!playing()) { await $('play').onclick(); return; }
+  $('mic').onclick();
+});
+
+// background code: faint, slowly drifting, changed lines glow
+let prevLines = [];
+function renderCode(){
+  const code = getCode(); if (!code) return;
+  const lines = code.split('\n');
+  const old = new Set(prevLines);
+  const html = lines.map(l => {
+    const e = l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) || ' ';
+    const cls = (prevLines.length && l.trim() && !old.has(l) ? ' hot' : '') + (/^_\w+:/.test(l) ? ' mute' : '');
+    return `<span class="ln${cls}">${e}</span>`;
+  }).join('');
+  $('scroller').innerHTML = html + '<span class="ln"> </span>' + html;
+  prevLines = lines;
+  requestAnimationFrame(() => setTimeout(() => document.querySelectorAll('#bgcode .hot').forEach(n => n.classList.remove('hot')), 2200));
+}
+let lastCode = '';
+setInterval(() => { const c = getCode(); if (c && c !== lastCode) { lastCode = c; renderCode();
+  $('status').innerHTML = `<b>STRUDEL DJ</b> · ${getBpm(c)} BPM · ${labels(c).filter(l => !l.muted).length} layers`; } }, 500);
+
+const cv = $('viz'), cx = cv.getContext('2d');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let W = 0, H = 0, DPR = 1;
+const size = () => { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; cx.setTransform(DPR, 0, 0, DPR, 0, 0); };
+addEventListener('resize', size); size();
+let td = null, fd = null, bassAvg = 0, t0 = performance.now(), scrollY = 0;
+function frame(now){
+  const an = window.__viz.an;
+  if (an && (!td || td.length !== an.fftSize)) { td = new Float32Array(an.fftSize); fd = new Uint8Array(an.frequencyBinCount); }
+  const live = an && playing();
+  if (live) { an.getFloatTimeDomainData(td); an.getByteFrequencyData(fd); }
+  let bass = 0; if (live) { for (let i = 1; i < 12; i++) bass += fd[i]; bass /= 11 * 255; }
+  bassAvg += (bass - bassAvg) * .18;
+  const mic = $('mic').classList;
+  const state = mic.contains('live') ? 'listen' : busy ? 'think' : 'idle';
+  const accent = state === 'listen' ? '92,242,176' : state === 'think' ? '245,197,66' : '238,243,241';
+  const t = (now - t0) / 1000;
+  cx.clearRect(0, 0, W, H);
+  const R = Math.min(W, H) * .27, X = W / 2, Y = H / 2;
+
+  // halo
+  const g = cx.createRadialGradient(X, Y, R * .6, X, Y, R * (1.5 + bassAvg));
+  g.addColorStop(0, `rgba(${accent},${.05 + bassAvg * .22})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+
+  // waveform ring
+  const N = 256, rot = reduce ? 0 : t * .05;
+  cx.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const a = rot + (i / N) * Math.PI * 2;
+    const v = live ? td[Math.floor((i % N) / N * (td.length - 1))] : Math.sin(a * 3 + t) * .01;
+    const r = R * (1 + bassAvg * .12) + Math.max(-1, Math.min(1, v)) * R * .4;
+    const px = X + Math.cos(a) * r, py = Y + Math.sin(a) * r;
+    i ? cx.lineTo(px, py) : cx.moveTo(px, py);
+  }
+  cx.strokeStyle = `rgba(${accent},.85)`; cx.lineWidth = 1.2; cx.stroke();
+
+  // inner reference circle + state arcs
+  cx.beginPath(); cx.arc(X, Y, R * .72, 0, Math.PI * 2); cx.strokeStyle = `rgba(${accent},.12)`; cx.lineWidth = 1; cx.stroke();
+  if (state !== 'idle') {
+    const sp = state === 'think' ? 2.4 : .8;
+    cx.beginPath(); cx.arc(X, Y, R * 1.32, t * sp, t * sp + (state === 'think' ? Math.PI * .5 : Math.PI * 2 * (.5 + .5 * Math.sin(t * 3) ** 2)));
+    cx.strokeStyle = `rgba(${accent},.7)`; cx.lineWidth = 1.5; cx.stroke();
+  }
+  // bass pulse ring
+  cx.beginPath(); cx.arc(X, Y, R * (1.12 + bassAvg * .5), 0, Math.PI * 2);
+  cx.strokeStyle = `rgba(${accent},${bassAvg * .35})`; cx.lineWidth = 1; cx.stroke();
+
+  // spectrum hairlines along the bottom
+  const B = 72, base = H - 64, bw = W / B;
+  cx.strokeStyle = `rgba(${accent},.35)`; cx.lineWidth = 1; cx.beginPath();
+  for (let i = 0; i < B; i++) {
+    const idx = Math.floor(Math.pow(i / B, 1.8) * (fd ? fd.length * .6 : 1));
+    const v = live ? fd[idx] / 255 : 0;
+    const x = i * bw + bw / 2; cx.moveTo(x, base); cx.lineTo(x, base - 2 - v * 70);
+  }
+  cx.stroke();
+
+  // drifting code
+  if (!reduce) { const sc = $('scroller'); const hh = sc.scrollHeight / 2; if (hh > 0) { scrollY = (scrollY + .12 + bassAvg * .6) % hh; sc.style.transform = `translateY(${-scrollY}px)`; } }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 window.__sdj = { opsApply, applyPlan, handle, getCode, setCode, labels, getBpm, setBpm, askModel: (...a) => askModel(...a), cfg };
