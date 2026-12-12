@@ -121,6 +121,7 @@ dialog button{border:1px solid var(--cy);color:var(--cy);clip-path:var(--cut);fo
     <button id="mCar" aria-pressed="false">CAR</button>
   </div>
   <div>
+    <button id="dice" class="ico" aria-label="New random track"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16"/><path d="M8.5 8.5h.01M15.5 15.5h.01M15.5 8.5h.01M8.5 15.5h.01M12 12h.01" stroke-width="2.6"/></svg></button>
     <button id="undo" class="ico" aria-label="Undo last change"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7H4v5"/><path d="M4 12a8 8 0 1 0 3-6.3"/></svg></button>
     <button id="logBtn" class="ico" aria-label="Change log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg></button>
     <button id="set" class="ico" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg></button>
@@ -142,6 +143,22 @@ dialog button{border:1px solid var(--cy);color:var(--cy);clip-path:var(--cut);fo
 
 <dialog id="dlg">
   <h2>Settings</h2>
+  <h2 style="margin-top:4px">Listening profile</h2>
+  <p id="profInfo">Default: ambient dub / techno / neo-classical.</p>
+  <label for="plUrl">Public Spotify playlist link (read via your free Gemini key)</label>
+  <input id="plUrl" placeholder="https://open.spotify.com/playlist/…" autocomplete="off">
+  <label for="plText">…or paste artists / tracks (works with any model)</label>
+  <textarea id="plText" rows="3" style="width:100%;font:14px var(--fm);color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:10px" placeholder="Burial – Archangel&#10;Rhythm &amp; Sound – See Mi Yah&#10;Nils Frahm – Says"></textarea>
+  <div class="rowbtn"><button id="profReset" type="button">Reset to default</button><button id="profBuild" type="button">Analyse &amp; apply</button></div>
+  <h2>Autopilot</h2>
+  <label class="chk"><input id="drift" type="checkbox"> Keep evolving the music by itself</label>
+  <label for="driftSpeed">How fast it drifts</label>
+  <select id="driftSpeed">
+    <option value="subtle">Subtle — barely noticeable</option>
+    <option value="normal">Normal</option>
+    <option value="restless">Restless</option>
+  </select>
+  <h2>Model</h2>
   <label class="chk"><input id="rules" type="checkbox"> Built-in commands first (instant, offline, free)</label>
   <label for="prov">Model for everything else</label>
   <select id="prov">
@@ -195,7 +212,7 @@ dialog button{border:1px solid var(--cy);color:var(--cy);clip-path:var(--cut);fo
   <label class="chk"><input id="hands" type="checkbox"> Car mode: hands-free, always listen for the wake word</label>
   <label for="wake">Wake word</label>
   <input id="wake" placeholder="DJ">
-  <label for="preset">Starting track</label>
+  <label for="preset">Fixed starting tracks (instead of a random one)</label>
   <select id="preset"></select>
   <p>Speech, sounds and the model need internet. Sounds you have played once are cached for the next start. Keep the app in front with the screen on: iOS pauses web audio when the screen locks.</p>
   <div class="rowbtn">
@@ -289,6 +306,7 @@ const cfg = {
   wake: store.get('wake','DJ'), preset: store.get('preset', Object.keys(PRESETS)[0])
 };
 $('preset').innerHTML = Object.keys(PRESETS).map(k=>`<option>${k}</option>`).join('');
+$('drift').checked = store.get('drift', true); $('driftSpeed').value = store.get('driftSpeed', 'subtle');
 const fields = ['key','model','lang','quant','wake','preset','prov','kGemini','mGemini','kGroq','mGroq','mLocal'];
 fields.forEach(f => $(f).value = cfg[f]);
 $('speak').checked = cfg.speak; $('hands').checked = cfg.hands; $('rules').checked = cfg.rules;
@@ -299,6 +317,7 @@ const saveCfg = () => {
   cfg.speak = $('speak').checked; store.set('speak', cfg.speak);
   cfg.hands = $('hands').checked; store.set('hands', cfg.hands);
   cfg.rules = $('rules').checked; store.set('rules', cfg.rules);
+  if (window.EVO) { EVO.on = $('drift').checked; store.set('drift', EVO.on); EVO.speed = $('driftSpeed').value; store.set('driftSpeed', EVO.speed); }
   listen.sync();
 };
 $('set').onclick = () => $('dlg').showModal();
@@ -326,7 +345,7 @@ const boot = setInterval(() => {
   if (!ed()) return;
   clearInterval(boot);
   try { ed().updateSettings({ ...(ed().settings || {}), isLineWrappingEnabled: true, fontSize: 13 }); } catch {}
-  setCode(store.get('code', null) || PRESETS[cfg.preset]);
+  setCode(newTrack());
   $('status').innerHTML = '<b>STRUDEL DJ</b> · ready';
   renderCode();
 }, 100);
@@ -390,11 +409,11 @@ async function rampTempo(to, bars){
   }
 }
 
-const CORE = ['sub','bass','reese','pad','harp','cello','dub','keys','strings','piano'];
+const CORE = ['sub','bass','reese','pad','harp','cello','dub','keys','strings','piano','chords'];
 async function bridgeTo(newCode, toBpm, introLabels){
   // drums drop out, tempo glides over 8 bars with a snare riser, new track enters core-first
   await alignTo(4);
-  const keep = labels(getCode()).map(l => l.name).filter(n => CORE.includes(n));
+  const keep = labels(getCode()).map(l => l.name).filter(n => CORE.includes(base(n)));
   setCode(opsApply(getCode(), [{ op: 'solo', labels: keep }])); if (playing()) await ed().evaluate();
   const from = getBpm(getCode()), to = toBpm || getBpm(newCode);
   for (let i = 1; i <= 8; i++) {
@@ -404,7 +423,7 @@ async function bridgeTo(newCode, toBpm, introLabels){
     setCode(c); if (playing()) await ed().evaluate();
   }
   await alignTo(4);
-  const intro = introLabels && introLabels.length ? introLabels : labels(newCode).map(l => l.name).filter(n => CORE.includes(n) || /kick|break/.test(n));
+  const intro = introLabels && introLabels.length ? introLabels : labels(newCode).map(l => l.name).filter(n => CORE.includes(base(n)) || /kick|break/.test(n));
   setCode(setBpm(opsApply(newCode, [{ op: 'solo', labels: intro }]), to)); if (playing()) await ed().evaluate();
   await waitBars(4);
   setCode(setBpm(newCode, to)); if (playing()) return evalNow();
@@ -452,6 +471,7 @@ ops: {"op":"set","label":"sub","body":"<full new pattern without label>"} | {"op
 Change as little as possible. Keep the same sounds and syntax style as the existing code. Effects: .gain .lpf .hpf .room .delay .delaytime .delayfeedback(<.9) .shape .crush. Mini-notation: "a b" sequence, "*n" repeat, "[ ]" group, "< >" alternate, "~" rest. Chords: use "^7" not "maj7".
 Example: request "bass rounder and lower" -> {"ops":[{"op":"set","label":"sub","body":"n(\"0 ~ 3 ~\").scale(\"F1:minor\").s(\"sine\").lpf(180).gain(1)"}],"say":"Bass is rounder."}`;
 
+const sysExtra = () => `\n\nAUTOPILOT: the app evolves the track by itself every few bars (layers are named role+number like bass2; ".postgain(x)" at the end of a layer is the app's fade control: keep it unless the user talks about that layer's volume). If the user wants the sound to stay as it is ("freeze", "so lassen"), add op {"op":"drift","on":false}; to let it evolve again, on:true. Unless asked for a big change, prefer gradual edits that keep the groove.` + (PROFILE && PROFILE.custom ? `\n\nLISTENER PROFILE (lean every choice toward this taste): ${PROFILE.summary} Typical BPM ${PROFILE.bpm[0]}-${PROFILE.bpm[1]}. ${PROFILE.hints || ''}` : '');
 const TOOL = {
   name: 'apply_changes',
   description: 'Apply edits to the playing Strudel code.',
@@ -461,7 +481,8 @@ const TOOL = {
       ops: { type: 'array', description: 'Edits in order.', items: {
         type: 'object',
         properties: {
-          op: { type: 'string', enum: ['set','remove','mute','unmute','solo','tempo','replace_all'] },
+          op: { type: 'string', enum: ['set','remove','mute','unmute','solo','tempo','replace_all','drift'] },
+          on: { type: 'boolean', description: 'For drift: true lets the autopilot keep evolving, false freezes the sound.' },
           label: { type: 'string', description: 'Layer name for set/remove/mute/unmute.' },
           body: { type: 'string', description: 'For set: the full layer pattern without "label:".' },
           labels: { type: 'array', items: { type: 'string' }, description: 'For solo: layers to keep audible.' },
@@ -501,7 +522,7 @@ async function askOpenAICompat(messages){
   const url = g ? 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' : 'https://api.groq.com/openai/v1/chat/completions';
   const body = {
     model: (g ? cfg.mGemini : cfg.mGroq) || (g ? 'gemini-3.8-flash' : 'openai/gpt-oss-120b'),
-    messages: [{ role: 'system', content: SYSTEM }, ...messages],
+    messages: [{ role: 'system', content: SYSTEM + sysExtra() }, ...messages],
     tools: [{ type: 'function', function: { name: TOOL.name, description: TOOL.description, parameters: TOOL.input_schema } }],
     tool_choice: 'required'
   };
@@ -529,7 +550,7 @@ $('dlLocal').onclick = async () => { saveCfg(); try { await loadLocal(localProgr
 async function askLocal(msg){
   const e = await loadLocal(localProgress);
   const r = await e.chat.completions.create({
-    messages: [{ role: 'system', content: SYSTEM_SHORT }, { role: 'user', content: msg }],
+    messages: [{ role: 'system', content: SYSTEM_SHORT + sysExtra() }, { role: 'user', content: msg }],
     temperature: 0.2, max_tokens: 1200, response_format: { type: 'json_object' }
   });
   $('status').innerHTML = '<b>Strudel DJ</b> · on-device';
@@ -547,7 +568,7 @@ async function askAnthropic(messages){
     },
     body: JSON.stringify({
       model: cfg.model, max_tokens: 4096,
-      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }],
+      system: [{ type: 'text', text: SYSTEM, cache_control: { type: 'ephemeral' } }, { type: 'text', text: sysExtra() }],
       tools: [TOOL], tool_choice: { type: 'tool', name: 'apply_changes' },
       messages
     })
@@ -560,7 +581,9 @@ async function askAnthropic(messages){
 }
 
 async function applyPlan(plan){
-  const ops = plan.ops || [];
+  let ops = plan.ops || [];
+  const dr = ops.find(o => o.op === 'drift'); if (dr) { EVO.on = dr.on !== false; store.set('drift', EVO.on); $('drift').checked = EVO.on; }
+  ops = ops.filter(o => o.op !== 'drift'); plan = { ...plan, ops };
   const full = ops.find(o => o.op === 'replace_all');
   const tempo = ops.find(o => o.op === 'tempo');
   if (full) {
@@ -583,21 +606,22 @@ async function applyPlan(plan){
 // ---------- built-in commands (no model) ----------
 const GROUPS = {
   drums: ['kick','hats','ohat','clap','snare','drop','fill','shaker','breaks','ghost','perc','crash','rim','riser'],
-  bass: ['sub','bass','reese'], keys: ['dub','keys','skank','bubble','stabs','piano','organ'],
+  bass: ['sub','bass','reese'], keys: ['dub','keys','skank','bubble','stabs','piano','organ','chords'],
   strings: ['pad','strings','cello','violin'], harp: ['harp'], kick: ['kick'], hats: ['hats','ohat','shaker'],
-  vocals: ['mic','choir','vox'], melody: ['melodica','harp','piano','lead']
+  vocals: ['mic','choir','vox'], melody: ['melodica','harp','piano','lead','arp'], texture: ['tex'], chords: ['chords']
 };
+const base = n => n.replace(/\d+$/, '');
 const WORDS = [
   [/\b(drums?|schlagzeug|beat|percussion|perc)\b/, 'drums'], [/\b(bass|bassline|basslinie|sub)\b/, 'bass'],
   [/\b(kick|kicks|bassdrum)\b/, 'kick'], [/\b(hats?|hi-?hats?|hihats?|becken)\b/, 'hats'],
   [/\b(keys|chords?|akkorde?|piano|klavier|skank|organ|orgel|stabs?)\b/, 'keys'], [/\b(strings?|streicher|pad|pads|cello)\b/, 'strings'],
-  [/\b(harp|harfe)\b/, 'harp'], [/\b(voc(al|als)?|stimme|choir|chor)\b/, 'vocals'], [/\b(melod(y|ie)|melodica)\b/, 'melody']
+  [/\b(harp|harfe)\b/, 'harp'], [/\b(voc(al|als)?|stimme|choir|chor)\b/, 'vocals'], [/\b(melod(y|ie)|melodica|lead|arp)\b/, 'melody'], [/\b(texture|textur|noise|rauschen|atmo)\b/, 'texture']
 ];
 const findTargets = (t, code) => {
   const have = labels(code).map(l => l.name);
-  const direct = have.filter(n => new RegExp(`\\b${n}\\b`).test(t));
+  const direct = have.filter(n => new RegExp(`\\b(${n}|${base(n)})\\b`).test(t));
   if (direct.length) return direct;
-  for (const [re, g] of WORDS) if (re.test(t)) return GROUPS[g].filter(n => have.includes(n));
+  for (const [re, g] of WORDS) if (re.test(t)) return have.filter(n => GROUPS[g].includes(base(n)));
   return null;
 };
 const scaleNum = (code, label, fn, re, add) => code.replace(blockRe(label), blk => {
@@ -608,7 +632,7 @@ function rules(t){
   t = t.toLowerCase().replace(/[.,!?]/g, ' ').replace(/\s+/g, ' ').trim();
   const code = getCode(), all = labels(code).map(l => l.name);
   const tg = findTargets(t, code);
-  const nonDrums = all.filter(n => !GROUPS.drums.includes(n));
+  const nonDrums = all.filter(n => !GROUPS.drums.includes(base(n)));
   const m = (re) => re.test(t);
   // tempo
   let x = t.match(/(?:tempo|bpm)\s*(?:auf|to|=)?\s*(\d{2,3})|(\d{2,3})\s*bpm/);
@@ -654,12 +678,16 @@ async function handle(text){
   const low = text.toLowerCase();
   if (/^(undo|rückgängig|zurück|nochmal zurück)\b/.test(low)) { busy = false; $('mic').classList.remove('busy'); return $('undo').onclick(); }
   if (/^(stop|stopp|music off|musik aus)$/.test(low) && playing()) { busy = false; $('mic').classList.remove('busy'); return $('play').onclick(); }
+  const off = () => { busy = false; $('mic').classList.remove('busy'); };
+  if (/\b(freeze|hold it|so lassen|einfrieren|nicht (mehr )?ändern|bleib so|keep it like this)\b/.test(low)) { off(); EVO.on = false; store.set('drift', false); $('drift').checked = false; return say('Autopilot paused — sound stays.', 'ok', true); }
+  if (/\b(evolve|autopilot an|keep (it )?moving|drift on|lass es (wieder )?laufen)\b/.test(low)) { off(); EVO.on = true; store.set('drift', true); $('drift').checked = true; return say('Autopilot on — it keeps evolving.', 'ok', true); }
+  if (/\b(surprise me|überrasch\w*|new seed|neuer seed|neuer track|new track|würfel\w*|reroll)\b/.test(low)) { off(); return reseed(); }
   try {
     pushUndo();
     const r = cfg.rules ? rules(text) : null;
     if (r) {
       const err = await applyRule(r);
-      if (!err) { logLines.unshift(`${new Date().toLocaleTimeString()}  "${text}"\n→ ${r.say} (built-in)`); persist(); say(r.say, 'ok', true); return; }
+      if (!err) { evoProtect(before, getCode()); logLines.unshift(`${new Date().toLocaleTimeString()}  "${text}"\n→ ${r.say} (built-in)`); persist(); say(r.say, 'ok', true); return; }
       setCode(before); if (playing()) await evalNow();
     }
     let plan = await askModel(text, before);
@@ -671,6 +699,7 @@ async function handle(text){
       err = await applyPlan(plan);
       if (err) { setCode(before); if (playing()) await evalNow(); undoStack.pop(); throw new Error('Could not apply: ' + err); }
     }
+    evoProtect(before, getCode());
     logLines.unshift(`${new Date().toLocaleTimeString()}  "${text}"\n→ ${plan.say}`);
     persist();
     say(plan.say || 'Done.', 'ok', true);
@@ -740,6 +769,306 @@ $('mic').onclick = () => {
 };
 $('mic').addEventListener('contextmenu', e => e.preventDefault());
 
+// ---------- generative engine: a new track from a random seed on every start ----------
+const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+let rng = Math.random;
+const pick = a => a[Math.floor(rng() * a.length)];
+const rr = (a, b) => a + rng() * (b - a);
+const f2 = x => +(+x).toFixed(2);
+const wpick = o => { const e = Object.entries(o || {}).filter(([, w]) => w > 0); if (!e.length) return 'fourfloor'; let r = rng() * e.reduce((a, [, w]) => a + w, 0); for (const [k, w] of e) if ((r -= w) <= 0) return k; return e[0][0]; };
+
+const ALLOWED = {
+  bass: ['sine', 'triangle', 'sawtooth', 'square', 'supersaw', 'gm_acoustic_bass', 'gm_electric_bass_finger', 'gm_fretless_bass', 'gm_synth_bass_1', 'gm_synth_bass_2'],
+  chords: ['gm_epiano1', 'gm_epiano2', 'sawtooth', 'gm_electric_guitar_muted', 'gm_drawbar_organ', 'gm_percussive_organ', 'piano', 'gm_vibraphone', 'gm_pizzicato_strings', 'supersaw', 'triangle'],
+  pad: ['gm_pad_halo', 'gm_pad_warm', 'gm_pad_new_age', 'gm_pad_bowed', 'gm_string_ensemble_1', 'gm_synth_strings_1', 'gm_choir_aahs', 'gm_voice_oohs', 'gm_fx_atmosphere'],
+  lead: ['piano', 'folkharp', 'kalimba', 'gm_vibraphone', 'gm_cello', 'gm_violin', 'gm_flute', 'gm_harmonica', 'gm_muted_trumpet', 'gm_music_box', 'marimba', 'vibraphone_bowed', 'gm_lead_2_sawtooth', 'triangle'],
+  texture: ['pink', 'white', 'brown', 'gm_fx_atmosphere', 'gm_fx_echoes', 'wind', 'space'],
+  banks: ['RolandTR909', 'RolandTR808', 'RolandTR707', 'LinnDrum', 'AkaiMPC60', 'EmuSP12'],
+  styles: ['fourfloor', 'steppers', 'onedrop', 'broken', 'halfstep', 'breakbeat', 'ambient'],
+  scales: ['minor', 'dorian', 'phrygian', 'major', 'mixolydian', 'lydian', 'harmonic minor', 'minor pentatonic', 'major pentatonic'],
+  roots: ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
+};
+const DEFAULT_PROFILE = {
+  custom: false, name: 'Default', summary: 'Ambient dub on the edge of techno, with neo-classical keys and strings.', hints: '',
+  bpm: [116, 136], roots: ['C', 'D', 'F', 'G', 'A'], scales: ['minor', 'dorian', 'phrygian'],
+  styles: { fourfloor: .3, steppers: .25, onedrop: .15, broken: .12, halfstep: .06, breakbeat: .04, ambient: .08 },
+  energy: .5, density: .55, brightness: .4, swing: .3, space: .75,
+  banks: ['RolandTR909', 'RolandTR808'],
+  palette: { bass: ['sine', 'triangle', 'sawtooth'], chords: ['gm_epiano1', 'sawtooth', 'gm_electric_guitar_muted', 'gm_drawbar_organ'], pad: ['gm_pad_halo', 'gm_string_ensemble_1', 'gm_pad_warm'], lead: ['piano', 'folkharp', 'gm_vibraphone', 'gm_cello', 'kalimba'], texture: ['pink', 'gm_fx_atmosphere'] }
+};
+let PROFILE = store.get('profile', null) || DEFAULT_PROFILE;
+const scaleName = s => s.replace(/ /g, ':');
+let TR = null; // current track context: seed, bpm, root, scale, prog, style, bank, n
+const SC = o => `${TR.root}${o}:${scaleName(TR.scale)}`;
+const half = () => ['steppers', 'onedrop'].includes(TR.style) && TR.bpm >= 118;
+const sp = k => f2(Math.min(.88, PROFILE.space * k));
+const bright = (lo, hi) => Math.round(lo + (hi - lo) * (.35 + PROFILE.brightness * .8));
+
+const RHY = ['x ~ ~ x ~ ~ x ~', 'x ~ x ~ ~ x ~ ~', 'x ~ ~ ~ x ~ x ~', 'x ~ ~ x ~ x ~ ~', '~ x ~ x ~ ~ x ~', 'x ~ ~ ~ ~ x x ~'];
+function bassLine(){
+  const r = pick(RHY);
+  return '<' + TR.prog.map(root => '[' + r.split(' ').map(st => st === '~' ? '~' : String(root + pick([0, 0, 0, 2, 4, -1, 7]))).join(' ') + ']').join(' ') + '>';
+}
+const chordStr = () => '<' + TR.prog.map(r => `[${r},${r + 2},${r + 4},${r + 6}]`).join(' ') + '>';
+function motif(){
+  const m = () => '[' + Array.from({ length: 8 }, () => rng() < .45 ? '~' : String(pick([0, 1, 2, 3, 4, 5, 6, 7, 9]))).join(' ') + ']';
+  return `<${m()} ${m()}>`;
+}
+const AMEN = ['[0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15]', '[0 1 2 3 4 5 6 7 8 9 2 3 12 13 [14 15] 15]', '[0 1 0 3 4 5 [6 6] 7 8 9 10 [11 11] 12 13 14 [15 15 15]]', '[0 ~ 2 3 4 5 6 7 0 1 10 11 12 [13 13] 14 15]'];
+
+// one layer body per role (without the label, without .postgain)
+function makeLayer(role){
+  const B = TR.bank, ht = half(), sw = PROFILE.swing > .45 ? `.swingBy(${pick(['1/6', '1/8', '1/3'])}, 4)` : '';
+  switch (role) {
+    case 'kick': {
+      const pat = { fourfloor: 's("bd*4")', steppers: ht ? 's("bd*4").slow(2)' : 's("bd*4")', onedrop: ht ? 's("~ ~ bd ~").slow(2)' : 's("~ ~ bd ~")', broken: 's("bd ~ ~ ~ ~ ~ ~ ~ ~ ~ bd ~ ~ ~ ~ ~")', halfstep: 's("bd ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~")', breakbeat: 's("bd ~ ~ ~ ~ ~ ~ ~ ~ ~ bd ~ ~ ~ ~ ~")' }[TR.style] || 's("bd*4")';
+      return `${pat}.bank("${B}").gain(${f2(1 + PROFILE.energy * .3)}).lpf(${bright(500, 2600)}).shape(.25).orbit(2)`;
+    }
+    case 'hats': {
+      const opts = TR.style === 'onedrop' || TR.style === 'steppers'
+        ? ['s("[~ hh]*4")' + (ht ? '.slow(2)' : ''), 's("[~ hh]*8").slow(2)', 's("[~ oh]*4")' + (ht ? '.slow(2)' : '')]
+        : TR.style === 'halfstep' ? ['s("hh*8")', 's("[hh ~ hh hh]*2")'] : ['s("[~ hh]*4")', 's("hh*16")', 's("[~ oh]*4")', 's("hh*8")', 's("[hh hh ~ hh]*4")'];
+      return `${pick(opts)}.bank("${B}").gain(${f2(rr(.14, .3))}).hpf(${Math.round(rr(6000, 9000))})${sw}.degradeBy(${f2(rr(0, .25))}).room(${sp(.3)})`;
+    }
+    case 'clap': {
+      const pat = { broken: 's("~ ~ ~ ~ sd ~ ~ ~ ~ ~ ~ ~ sd ~ ~ ~")', halfstep: 's("~ ~ ~ ~ ~ ~ ~ ~ sd ~ ~ ~ ~ ~ ~ ~")', onedrop: ht ? 's("~ ~ rim ~").slow(2)' : 's("~ ~ rim ~")', steppers: ht ? 's("~ ~ rim ~").slow(2)' : 's("~ rim ~ rim")' }[TR.style] || pick(['s("~ cp ~ cp")', 's("~ rim ~ rim")', 's("~ cp ~ [cp ~ ~ cp]")']);
+      return `${pat}.bank("${B}").gain(${f2(rr(.28, .42))}).room(${sp(.5)}).delay(${sp(.45)}).delaytime(${pick(['3/16', '3/8'])}).delayfeedback(${sp(.7)})`;
+    }
+    case 'perc':
+      return `s("${pick(['~ rim ~ ~ ~ rim ~ rim', '~ ~ cb ~ ~ cb ~ ~', 'rim ~ ~ rim ~ ~ rim ~', '~ lt ~ ~ mt ~ ~ ~'])}").bank("${B}").gain(${f2(rr(.14, .24))}).degradeBy(${f2(rr(.1, .4))}).pan(sine.slow(${pick([4, 8])})).delay(${sp(.55)}).delaytime(3/16).delayfeedback(${sp(.65)})`;
+    case 'breaks':
+      return `s("amencutup").n("<${AMEN.slice().sort(() => rng() - .5).slice(0, 3).join(' ')}>").cut(1).speed(${f2(TR.bpm / 140)}).gain(${f2(rr(.65, .85))}).hpf(${Math.round(rr(60, 200))}).orbit(2)`;
+    case 'bass': {
+      const inst = pick(PROFILE.palette.bass);
+      if (inst === 'supersaw') return `n("${bassLine()}")${ht || TR.bpm > 150 ? '.slow(2)' : ''}.scale("${SC(2)}").s("supersaw").lpf(sine.range(220,${bright(500, 1100)}).slow(8)).gain(.28).legato(1).duckorbit(2).duckdepth(.35)`;
+      if (inst === 'sawtooth' || inst === 'square') return `n("${bassLine()}")${ht ? '.slow(2)' : ''}.scale("${SC(1)}").s("${inst}").lpf(${bright(260, 700)}).lpenv(${f2(rr(1, 3))}).lpd(.15).lpq(${Math.round(rr(2, 8))}).decay(.3).sustain(.35).gain(.55).duckorbit(2).duckdepth(.35)`;
+      return `n("${bassLine()}")${ht || TR.bpm > 150 ? '.slow(2)' : ''}.scale("${SC(inst.startsWith('gm_') ? 2 : 1)}").s("${inst.startsWith('gm_') ? inst : inst + ', triangle'}").lpf(${bright(180, 380)}).shape(${f2(rr(.15, .35))}).decay(.5).sustain(.55).legato(.95).gain(.85).duckorbit(2).duckdepth(.35)`;
+    }
+    case 'chords': {
+      const inst = pick(PROFILE.palette.chords);
+      const st = inst === 'gm_electric_guitar_muted' ? (ht ? '[~ x]*2' : '[~ x]*4') : pick(['~ [~ x] ~ [~ ~ x ~]', '[~ x] ~ [~ x] ~', '~ x ~ ~', '~ ~ [~ x] ~', 'x ~ ~ [~ x]']);
+      const filt = inst === 'sawtooth' || inst === 'supersaw' ? `.lpf(sine.range(${bright(300, 600)},${bright(1400, 3200)}).slow(${pick([16, 24, 32])})).lpq(${Math.round(rr(4, 9))})` : `.lpf(${bright(1600, 4000)})`;
+      return `n("${chordStr()}").scale("${SC(3)}").struct("${st}").s("${inst}")${filt}.decay(${f2(rr(.12, .3))}).sustain(0).gain(${f2(rr(.28, .42))}).delay(${sp(.75)}).delaytime(${pick(['3/8', '3/16'])}).delayfeedback(${sp(.95)}).room(${sp(.85)})`;
+    }
+    case 'pad':
+      return `n("${chordStr()}").slow(${pick([1, 2])}).scale("${SC(3)}").s("${pick(PROFILE.palette.pad)}").attack(${f2(rr(1.5, 3.5))}).release(${f2(rr(3, 6))}).gain(${f2(rr(.14, .22))}).lpf(${bright(1200, 3000)}).room(${sp(1.2) > .98 ? .98 : sp(1.2)})`;
+    case 'lead':
+      return `n("${motif()}").slow(${pick([1, 2, 2])}).scale("${SC(4)}").s("${pick(PROFILE.palette.lead)}").gain(${f2(rr(.22, .34))}).room(${sp(1.1) > .95 ? .95 : sp(1.1)}).delay(${sp(.5)}).delaytime(${pick(['1/3', '3/16', '3/8'])}).delayfeedback(${sp(.65)}).degradeBy(${f2(rr(.1, .35))})`;
+    case 'arp':
+      return `n("<${TR.prog.map(r => `[${r} ${r + 2} ${r + 4} ${r + 6} ${r + 7} ${r + 4}]`).join(' ')}>").scale("${SC(4)}").s("${pick(PROFILE.palette.lead)}").gain(${f2(rr(.18, .28))}).room(${sp(.9)}).delay(${sp(.4)}).delaytime(3/16).delayfeedback(${sp(.55)}).degradeBy(${f2(rr(.15, .4))})`;
+    case 'tex': {
+      const t = pick(PROFILE.palette.texture);
+      if (['pink', 'white', 'brown'].includes(t)) return `s("${t}*${pick([2, 4])}").hpf(${Math.round(rr(3000, 8000))}).attack(.4).release(.8).gain(${f2(rr(.025, .05))}).pan(rand)`;
+      if (t.startsWith('gm_')) return `n("${chordStr()}").slow(4).scale("${SC(4)}").s("${t}").attack(2).release(4).gain(.12).room(.95)`;
+      return `s("${t}").n("<0 2 4>").slow(4).gain(.12).hpf(400).room(.9)`;
+    }
+  }
+  return 's("~")';
+}
+
+function drumRoles(){
+  return { fourfloor: ['kick', 'hats', 'clap'], steppers: ['kick', 'hats', 'clap'], onedrop: ['kick', 'clap', 'hats'], broken: ['kick', 'clap', 'hats'], halfstep: ['kick', 'clap', 'hats'], breakbeat: ['breaks', 'kick'], ambient: ['perc'] }[TR.style];
+}
+const ROLE_POOL = () => ['perc', 'lead', 'arp', 'tex', 'pad', 'chords', 'hats'];
+
+function newTrack(seed){
+  seed = seed ?? (crypto.getRandomValues(new Uint32Array(1))[0] >>> 0);
+  rng = mulberry(seed);
+  const P = PROFILE;
+  const style = wpick(P.styles);
+  let [lo, hi] = P.bpm;
+  if (style === 'breakbeat') { lo = Math.max(lo, 160); hi = Math.max(hi, 174); }
+  TR = { seed, style, bpm: Math.round(rr(lo, hi)), root: pick(P.roots), scale: pick(P.scales), bank: pick(P.banks), n: 0,
+         prog: pick([[0, -2, 3, 4], [0, 5, 3, 4], [0, -3, -2, 0], [0, 3, -2, 4], [0, 0, -2, 3], [0, 2, 5, 3], [0, -1, -3, -2]]) };
+  const roles = [...drumRoles(), 'bass', 'chords'];
+  if (P.density > .3 || rng() < .5) roles.push('pad');
+  if (P.density > .45) roles.push(pick(['lead', 'arp']));
+  if (P.density > .65 || rng() < .35) roles.push(pick(['tex', 'perc']));
+  const used = {};
+  let body = `// seed ${seed.toString(16).toUpperCase().padStart(8, '0')} · ${style} · ${TR.root} ${TR.scale}${P.custom ? ' · profile: ' + P.name : ''}\nsetcpm(${TR.bpm}/4)\n\n`;
+  for (const r of roles) { used[r] = (used[r] || 0) + 1; TR.n++; body += `${r}${TR.n}: ${makeLayer(r)}.postgain(1)\n\n`; }
+  window.__seed = seed;
+  return body;
+}
+
+async function reseed(){
+  const code = newTrack();
+  say(`New seed ${window.__seed.toString(16).toUpperCase()} — ${TR.style}, ${TR.root} ${TR.scale}`, 'ok', true);
+  if (!playing()) { setCode(code); return; }
+  busy = true; $('mic').classList.add('busy');
+  try { await bridgeTo(code, TR.bpm); } finally { busy = false; $('mic').classList.remove('busy'); }
+}
+$('dice').onclick = () => { if (!busy) reseed(); };
+
+// ---------- autopilot: tiny drifts every few bars, slow crossfades of whole layers ----------
+const EVO = window.EVO = { on: store.get('drift', true), speed: store.get('driftSpeed', 'subtle'), bar: -1, fades: [], protect: {}, dir: {}, nextRot: 0 };
+const SPEED = { subtle: { every: 4, rot: 24, fade: 12, pct: .05 }, normal: { every: 2, rot: 16, fade: 8, pct: .08 }, restless: { every: 1, rot: 8, fade: 4, pct: .12 } };
+const PARAMS = [['lpf', 120, 9000], ['hpf', 20, 9000], ['room', 0, .98], ['delayfeedback', 0, .85], ['gain', .02, 1.4], ['lpq', 0, 12], ['shape', 0, .45], ['degradeBy', 0, .6], ['size', 0, .98], ['delay', 0, .9]];
+let quietUntil = 0;
+const blockOf = (code, n) => { const m = code.match(blockRe(n)); return m ? m[0] : null; };
+const setBlock = (code, n, b) => code.replace(blockRe(n), b);
+function getPost(code, n){ const b = blockOf(code, n); const m = b && b.match(/\.postgain\(([\d.]+)\)/); return m ? +m[1] : 1; }
+function setPost(code, n, v){
+  const b = blockOf(code, n); if (!b) return code;
+  const nb = /\.postgain\([\d.]+\)/.test(b) ? b.replace(/\.postgain\([\d.]+\)/, `.postgain(${f2(v)})`) : b.trimEnd() + `.postgain(${f2(v)})\n\n`;
+  return setBlock(code, n, nb);
+}
+function evoProtect(before, after){
+  const now = sched()?.now?.() || 0;
+  for (const l of labels(after)) { const a = blockOf(after, l.name), b = blockOf(before, l.name); if (a !== b) EVO.protect[l.name] = now + 48; }
+  EVO.fades = EVO.fades.filter(f => !(EVO.protect[f.label] > now));
+}
+function ctxFromCode(c){
+  // keep the generator in the key the code is in now (after user / model edits)
+  if (!TR) TR = { seed: 0, style: 'fourfloor', bpm: getBpm(c), root: 'C', scale: 'minor', bank: 'RolandTR909', n: 0, prog: [0, -2, 3, 4] };
+  const m = c.match(/\.scale\("([A-G][#b]?)\d?:([a-z: ]+)"\)/); if (m) { TR.root = m[1]; TR.scale = m[2].replace(/:/g, ' '); }
+  const bk = c.match(/\.bank\("(\w+)"\)/); if (bk) TR.bank = bk[1];
+  TR.bpm = getBpm(c);
+  const nums = labels(c).map(l => +(l.name.match(/(\d+)$/) || [0, 0])[1]); TR.n = Math.max(TR.n, ...nums, 0);
+}
+async function evoTick(){
+  const s = sched(); if (!s?.started) return;
+  const bar = Math.floor(s.now());
+  if (bar === EVO.bar) return; EVO.bar = bar;
+  if (!EVO.on || busy || document.hidden) return;
+  const S = SPEED[EVO.speed] || SPEED.subtle;
+  let code = getCode(), changed = false;
+  // 1) fades in progress move one step per bar
+  for (const f of EVO.fades) {
+    f.step++; const k = Math.min(1, f.step / f.len);
+    code = setPost(code, f.label, f.from + (f.to - f.from) * (k * k * (3 - 2 * k)));
+    changed = true;
+    if (k >= 1 && f.to === 0) code = code.replace(blockRe(f.label), '');
+  }
+  EVO.fades = EVO.fades.filter(f => f.step < f.len);
+  // 2) micro drift of one parameter
+  if (bar % S.every === 0) {
+    const live = labels(code).filter(l => !l.muted && !(EVO.protect[l.name] > bar - 32));
+    if (live.length) {
+      const L = live[Math.floor(Math.random() * live.length)].name, blk = blockOf(code, L);
+      const cands = PARAMS.filter(([p]) => new RegExp(`\\.${p}\\(([\\d.]+)\\)`).test(blk));
+      if (cands.length) {
+        const [p, lo, hi] = cands[Math.floor(Math.random() * cands.length)], key = L + p;
+        if (!EVO.dir[key] || Math.random() < .2) EVO.dir[key] = Math.random() < .5 ? -1 : 1;
+        const nb = blk.replace(new RegExp(`\\.${p}\\(([\\d.]+)\\)`), (m0, v) => {
+          let nv = +v * (1 + EVO.dir[key] * S.pct * (.5 + Math.random()));
+          if (nv <= lo || nv >= hi) { EVO.dir[key] *= -1; nv = Math.min(hi, Math.max(lo, nv)); }
+          nv = p === 'lpf' || p === 'hpf' ? Math.round(nv) : f2(nv);
+          return `.${p}(${nv})`;
+        });
+        code = setBlock(code, L, nb); changed = true;
+      }
+    }
+  }
+  // 3) every so often, crossfade a whole layer: swap one for a fresh variant, or add / retire one
+  if (bar >= EVO.nextRot && !EVO.fades.length) {
+    EVO.nextRot = bar + S.rot + Math.floor(Math.random() * S.rot / 2);
+    ctxFromCode(code);
+    rng = Math.random;
+    const all = labels(code).filter(l => !l.muted && !(EVO.protect[l.name] > bar));
+    const count = labels(code).filter(l => !l.muted).length;
+    const maxL = 5 + Math.round(PROFILE.density * 4), minL = 4;
+    const swappable = all.filter(l => !['kick', 'breaks'].includes(base(l.name)) || Math.random() < .1);
+    const roll = Math.random();
+    let add = null, retire = null;
+    if (roll < .55 && swappable.length) { retire = pick(swappable).name; add = base(retire); }
+    else if (roll < .8 && count < maxL) { const have = new Set(labels(code).map(l => base(l.name))); add = pick(ROLE_POOL().filter(r => !have.has(r))) || pick(ROLE_POOL()); }
+    else if (count > minL) { const opt = all.filter(l => !['kick', 'bass', 'breaks'].includes(base(l.name))); if (opt.length) retire = pick(opt).name; }
+    if (add && ['bass', 'chords', 'kick', 'hats', 'clap', 'perc', 'breaks', 'pad', 'lead', 'arp', 'tex'].includes(add)) {
+      TR.n++; const nl = add + TR.n;
+      code = code.trimEnd() + `\n\n${nl}: ${makeLayer(add)}.postgain(0)\n`;
+      EVO.fades.push({ label: nl, from: 0, to: 1, step: 0, len: S.fade });
+      changed = true;
+    }
+    if (retire) { EVO.fades.push({ label: retire, from: getPost(code, retire), to: 0, step: 0, len: S.fade }); }
+    // rarely, nudge the tempo by a hair
+    if (Math.random() < .2) { const b = getBpm(code), [lo, hi] = PROFILE.bpm; const nb = Math.min(Math.max(lo, hi), Math.max(Math.min(lo, hi), b + (Math.random() < .5 ? -1 : 1))); code = setBpm(code, nb); changed = true; }
+  }
+  if (changed) {
+    quietUntil = Date.now() + 900;
+    setCode(code);
+    const err = await evalNow();
+    if (err) { EVO.fades = []; }  // a bad mutation is simply dropped on the next tick
+  }
+}
+setInterval(evoTick, 120);
+
+// ---------- listening profile from a Spotify playlist ----------
+const PROFILE_SYS = `You turn a listener's playlist into a sound profile for a generative music engine (Strudel). Reply with ONLY a JSON object:
+{"name": short name of the taste (max 4 words), "summary": one sentence on the sound, "hints": one or two sentences of concrete production advice for a live coder (drums, bass, textures, space, tempo feel),
+ "bpm": [min,max] (60-180), "roots": 2-5 of ${JSON.stringify(ALLOWED.roots)}, "scales": 1-4 of ${JSON.stringify(ALLOWED.scales)},
+ "styles": weights 0-1 for ${JSON.stringify(ALLOWED.styles)} (fourfloor=house/techno, steppers=dub steppers, onedrop=roots dub/reggae, broken=UK garage/2-step/broken beat, halfstep=trap/halftime/dubstep, breakbeat=jungle/dnb/breaks, ambient=no beat),
+ "energy","density","brightness","swing","space": numbers 0-1,
+ "banks": 1-3 of ${JSON.stringify(ALLOWED.banks)},
+ "palette": {"bass": 1-3 of ${JSON.stringify(ALLOWED.bass)}, "chords": 2-4 of ${JSON.stringify(ALLOWED.chords)}, "pad": 1-3 of ${JSON.stringify(ALLOWED.pad)}, "lead": 2-4 of ${JSON.stringify(ALLOWED.lead)}, "texture": 1-3 of ${JSON.stringify(ALLOWED.texture)}}}
+Base it on what you know about the artists and tracks: tempo, groove, harmony, timbre, mood. Use only the allowed values.`;
+
+async function llmJSON(system, user){
+  if (cfg.prov === 'local') { const e = await loadLocal(localProgress); const r = await e.chat.completions.create({ messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: .3, max_tokens: 900, response_format: { type: 'json_object' } }); return parseJSON(r.choices?.[0]?.message?.content); }
+  if (cfg.prov === 'anthropic') {
+    if (!cfg.key) throw new Error('Add your Anthropic API key in settings.');
+    const res = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify({ model: cfg.model, max_tokens: 1200, system, messages: [{ role: 'user', content: user }] }) });
+    if (!res.ok) throw new Error('API ' + res.status);
+    const d = await res.json(); return parseJSON((d.content || []).map(b => b.text || '').join(''));
+  }
+  const g = cfg.prov === 'gemini', key = g ? cfg.kGemini : cfg.kGroq;
+  if (!key) throw new Error(`Add your free ${g ? 'Gemini' : 'Groq'} key in settings.`);
+  const body = { model: (g ? cfg.mGemini : cfg.mGroq) || (g ? 'gemini-3.8-flash' : 'openai/gpt-oss-120b'), messages: [{ role: 'system', content: system }, { role: 'user', content: user }], response_format: { type: 'json_object' } };
+  if (g) body.reasoning_effort = 'low';
+  const res = await fetch(g ? 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions' : 'https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error('API ' + res.status);
+  const d = await res.json(); return parseJSON(d.choices?.[0]?.message?.content);
+}
+
+async function readPlaylist(url){
+  if (!cfg.kGemini) throw new Error('Reading a Spotify link needs your free Gemini key (settings). Or paste artists / tracks instead.');
+  const model = cfg.mGemini || 'gemini-3.8-flash';
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.kGemini },
+    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `Open this public Spotify playlist and list its tracks as "Artist – Title", one per line (up to 60). First line: the playlist name. If you cannot read the page, search for the playlist instead. If you still cannot find its tracks, reply exactly NO_ACCESS.\n${url}` }] }], tools: [{ url_context: {} }, { google_search: {} }] })
+  });
+  if (res.status === 429) throw new Error('Free Gemini limit reached — try again in a minute.');
+  if (!res.ok) { let t = ''; try { t = (await res.json()).error?.message; } catch {} throw new Error(`Gemini ${res.status}: ${t || res.statusText}`); }
+  const d = await res.json();
+  const text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n').trim();
+  if (!text || /NO_ACCESS/.test(text)) throw new Error('Could not read that playlist. Is it public? You can paste artists / tracks instead.');
+  return text;
+}
+
+function cleanProfile(j, src){
+  const inSet = (a, set, n) => { const v = (Array.isArray(a) ? a : []).filter(x => set.includes(x)).slice(0, n); return v.length ? v : null; };
+  const c01 = (v, d) => Number.isFinite(+v) ? Math.min(1, Math.max(0, +v)) : d;
+  const D = DEFAULT_PROFILE, P = j || {};
+  let bpm = Array.isArray(P.bpm) && P.bpm.length === 2 ? P.bpm.map(Number).map(v => Math.min(180, Math.max(60, v || 120))).sort((a, b) => a - b) : D.bpm;
+  if (bpm[1] - bpm[0] < 4) bpm = [bpm[0] - 2, bpm[1] + 2];
+  const styles = {}; for (const k of ALLOWED.styles) styles[k] = c01(P.styles?.[k], 0); if (!Object.values(styles).some(v => v > 0)) Object.assign(styles, D.styles);
+  const pal = {}; for (const r of ['bass', 'chords', 'pad', 'lead', 'texture']) pal[r] = inSet(P.palette?.[r], ALLOWED[r], 4) || D.palette[r];
+  return {
+    custom: true, source: src, name: String(P.name || 'My playlist').slice(0, 40), summary: String(P.summary || '').slice(0, 300), hints: String(P.hints || '').slice(0, 400),
+    bpm, roots: inSet(P.roots, ALLOWED.roots, 5) || D.roots, scales: inSet(P.scales, ALLOWED.scales, 4) || D.scales, styles,
+    energy: c01(P.energy, D.energy), density: c01(P.density, D.density), brightness: c01(P.brightness, D.brightness), swing: c01(P.swing, D.swing), space: c01(P.space, D.space),
+    banks: inSet(P.banks, ALLOWED.banks, 3) || D.banks, palette: pal
+  };
+}
+const showProfile = () => { $('profInfo').textContent = PROFILE.custom ? `${PROFILE.name} — ${PROFILE.summary} (${PROFILE.bpm[0]}–${PROFILE.bpm[1]} BPM)` : 'Default: ambient dub / techno / neo-classical. Paste a playlist to tune it to your taste.'; };
+showProfile();
+$('profReset').onclick = () => { PROFILE = DEFAULT_PROFILE; store.set('profile', null); showProfile(); say('Profile reset to default', 'ok', false); };
+$('profBuild').onclick = async () => {
+  saveCfg();
+  const url = $('plUrl').value.trim(), pasted = $('plText').value.trim();
+  if (!url && !pasted) return say('Paste a playlist link or some artists first.', 'err', false);
+  const btn = $('profBuild'); btn.disabled = true; btn.textContent = 'Analysing…';
+  try {
+    const tracks = pasted || await readPlaylist(url);
+    const j = await llmJSON(PROFILE_SYS, `PLAYLIST:\n${tracks.slice(0, 6000)}`);
+    if (!j) throw new Error('The model returned no profile.');
+    PROFILE = cleanProfile(j, url || 'pasted'); store.set('profile', PROFILE); showProfile();
+    $('dlg').close(); say(`Profile “${PROFILE.name}” — mixing into it`, 'ok', true);
+    reseed();
+  } catch (e) { say(e.message, 'err', true); }
+  finally { btn.disabled = false; btn.textContent = 'Analyse & apply'; }
+};
+
 // ---------- modes, tap-to-talk, visuals ----------
 function setMode(m){
   cfg.mode = m; store.set('mode', m);
@@ -782,7 +1111,7 @@ function renderCode(){
   const old = new Set(prevLines);
   const html = lines.map(l => {
     const e = l.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) || ' ';
-    const cls = (prevLines.length && l.trim() && !old.has(l) ? ' hot' : '') + (/^_\w+:/.test(l) ? ' mute' : '');
+    const cls = (prevLines.length && l.trim() && !old.has(l) && Date.now() > quietUntil ? ' hot' : '') + (/^_\w+:/.test(l) ? ' mute' : '');
     return `<span class="ln${cls}">${e}</span>`;
   }).join('');
   $('scroller').innerHTML = html + '<span class="ln"> </span>' + html;
@@ -889,6 +1218,7 @@ setMode(cfg.mode);
 requestAnimationFrame(frame);
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+window.__test_newTrack = s => newTrack(s);
 window.__sdj = { opsApply, applyPlan, handle, getCode, setCode, labels, getBpm, setBpm, askModel: (...a) => askModel(...a), cfg };
 }
 </script>

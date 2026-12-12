@@ -1,5 +1,5 @@
 // Strudel DJ service worker: app shell + cache-first for the Strudel engine and sounds once used.
-const SHELL = 'sdj-shell-v3', RUNTIME = 'sdj-runtime-v2';
+const SHELL = 'sdj-shell-v4', RUNTIME = 'sdj-runtime-v2';
 const SHELL_FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 const CACHE_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'unpkg.com', 'raw.githubusercontent.com', 'cdn.jsdelivr.net', 'strudel.b-cdn.net', 'felixroos.github.io'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting())); });
